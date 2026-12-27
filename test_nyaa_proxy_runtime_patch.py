@@ -1,3 +1,4 @@
+import time
 import unittest
 import urllib.parse
 from unittest.mock import patch
@@ -107,6 +108,61 @@ class ProxyFixtureTests(unittest.TestCase):
                 self.assertEqual((parsed.kind, parsed.season, parsed.episode_start), ("episode", 1, 2))
         parsed = proxy.parse_release_title("Show 1x02-1x04 1080p", 1)
         self.assertEqual((parsed.kind, parsed.episode_start, parsed.episode_end), ("range", 2, 4))
+
+    def test_release_notations(self):
+        cases = [
+            # title, requested season, kind, season, first episode, rewritten title
+            ("Show - S01 - 1080p (Batch)", 1, "pack", 1, None, "Show - S01 - 1080p (Batch)"),
+            ("Show Season 2 - 2160p", 2, "pack", 2, None, "Show S02 - 2160p"),
+            ("Show - 01v2 (1080p)", 1, "episode", 1, 1, "Show S01E01v2 (1080p)"),
+            ("Show S01E01v2 1080p", 1, "episode", 1, 1, "Show S01E01v2 1080p"),
+            ("Show - 01.mkv", 1, "episode", 1, 1, "Show S01E01.mkv"),
+            ("One Piece - 1071 (1080p)", 1, "episode", 1, 1071, "One Piece S01E1071 (1080p)"),
+            ("Show S01E1071", 1, "episode", 1, 1071, "Show S01E1071"),
+            ("Show S01E01E02 1080p", 1, "range", 1, 1, "Show S01E01E02 1080p"),
+            ("Show S01E05-07 1080p", 1, "range", 1, 5, "Show S01E05-07 1080p"),
+            ("Show S01E05 - 100 Years 1080p", 1, "episode", 1, 5, "Show S01E05 - 100 Years 1080p"),
+            ("Show S01 - 10bit", 1, "pack", 1, None, "Show S01 - 10bit"),
+            ("Show - 12.5 [1080p]", 1, "episode", None, None, "Show - 12.5 [1080p]"),
+        ]
+        for title, requested, kind, season, episode, rewritten in cases:
+            with self.subTest(title=title):
+                parsed = proxy.parse_release_title(title, requested)
+                self.assertEqual((parsed.kind, parsed.season, parsed.episode_start), (kind, season, episode))
+                self.assertEqual(proxy.rewrite_title(title, parsed), rewritten)
+
+    def test_unstated_season_is_only_assumed_to_be_the_first(self):
+        for requested in (0, 2):
+            title = "[Group] Show - 01 (1080p)"
+            parsed = proxy.parse_release_title(title, requested)
+            self.assertIsNone(parsed.season)
+            self.assertEqual(proxy.rewrite_title(title, parsed), title)
+        parsed = proxy.parse_release_title("[Group] Show Final Arc - 01", 2, infer_season=True)
+        self.assertEqual((parsed.season, parsed.episode_start), (2, 1))
+
+    def test_multi_season_packs_cover_every_named_season(self):
+        for title in ("Show S01-S03 1080p", "Show S01+S02+S03 (Batch)", "Show Seasons 1-3", "Show Season 1 & Season 3"):
+            with self.subTest(title=title):
+                parsed = proxy.parse_release_title(title, 2)
+                self.assertEqual(parsed.kind, "pack")
+                self.assertEqual([parsed.covers_season(season) for season in (0, 1, 2, 3, 4)], [False, True, True, True, False])
+                self.assertEqual(proxy.rewrite_title(title, parsed), title)
+
+    def test_title_keys_match_the_spelling_sonarr_sends(self):
+        for title, sent in (
+            ("As a Reincarnated Aristocrat, I'll Use My Appraisal Skill to Rise in the World", "As a Reincarnated Aristocrat Ill Use My Appraisal Skill to Rise in the World"),
+            ("The Duke of Death and His Maid", "Duke of Death and His Maid"),
+            ("Frieren: Beyond Journey\u2019s End", "Frieren Beyond Journeys End"),
+            ("Spice & Wolf", "Spice and Wolf"), ("Pok\u00e9mon", "Pokemon"), ("Dr. Stone", "Dr Stone"),
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(proxy.title_key(title), proxy.title_key(sent))
+
+    def test_anime_queries_leave_out_words_with_varying_spelling(self):
+        self.assertEqual(proxy.broad_terms("As a Reincarnated Aristocrat, I'll Use My Appraisal Skill to Rise in the World"),
+                         ["As a Reincarnated Aristocrat Use My Appraisal Skill"])
+        self.assertEqual(proxy.broad_terms("Hell's Paradise"), ["Hells Paradise", "Hell's Paradise"])
+        self.assertEqual(proxy.broad_terms("ガンダム"), ["ガンダム"])
 
     def test_season_query_variants_include_unpadded_and_ordinal_forms(self):
         variants = proxy.search_variants("The Duke of Death and His Maid", 2, None)
@@ -288,6 +344,30 @@ class RuntimeCollectionTests(unittest.TestCase):
             {"[Judas] My Show S01", "[Judas] My Show S01E01-E12 [Batch]"},
         )
         self.assertTrue(all("S01E" not in item.normalized_title for item in season_results))
+
+    def test_second_season_search_never_renames_first_season_episodes(self):
+        rules = {"defaults": {}, "customRules": []}
+        module = self.make_module([self.release("[Group] My Show - 01", 9), self.release("[Group] My Show Final Arc - 01", 5)], rules)
+        proxy.install(module, lambda: rules)
+        self.assertEqual(module._proxy_collect(["My Show"], "2", "1", None), [])
+        found = module._proxy_collect(["My Show Final Arc"], "2", "1", None, {"my show final arc"})
+        self.assertEqual([release.normalized_title for release in found], ["[Group] My Show Final Arc S02E01"])
+
+    def test_searches_run_in_parallel_and_stop_at_the_time_limit(self):
+        def slow(_query):
+            time.sleep(0.3)
+            return [self.release("[Group] My Show S01E01", 9)]
+        rules = {"defaults": {}, "customRules": []}
+        module = self.make_module([], rules)
+        module.fetch_nyaa = slow
+        module.fetch_torznab = lambda *_args: time.sleep(2) or []
+        module.configured_indexers = lambda: [{"id": "nyaa", "name": "Nyaa"}, {"id": "slow", "name": "Slow"}]
+        with patch.dict("os.environ", {"SEARCH_TIMEOUT_SECONDS": "1"}):
+            proxy.install(module, lambda: rules)
+        started = time.monotonic()
+        found = module._proxy_collect(["My Show", "Another Name"], "1", "1", None)
+        self.assertLess(time.monotonic() - started, 1.8)
+        self.assertEqual(len(found), 1)
 
     def test_custom_exclude_and_annotation_rules_apply_to_feed_titles(self):
         releases = [

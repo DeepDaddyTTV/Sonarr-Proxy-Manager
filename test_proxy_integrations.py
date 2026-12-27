@@ -171,6 +171,43 @@ class IntegrationTests(unittest.TestCase):
                 self.store.sync_sonarr()
         self.assertTrue(all(entry["id"] != 7 for _method, entry in writes))
 
+    def test_sync_recovers_masked_entries_and_disables_removed_feeds(self):
+        self.connect()
+        self.discover()
+        self.store.save_feeds(FEEDS)
+        schema = {"implementation": "Torznab", "fields": [{"name": name, "value": ""} for name in ("baseUrl", "apiPath", "apiKey")]}
+        entries = []
+
+        def fake_api(_base, _key, path, method="GET", payload=None):
+            if path == "/api/v3/indexer/schema":
+                return [schema]
+            if method != "GET":
+                entry = copy.deepcopy(payload)
+                entry["id"] = entry.get("id", len(entries) + 10)
+                entries[:] = [value for value in entries if value["id"] != entry["id"]] + [entry]
+            # Sonarr never returns a saved API key.
+            visible = copy.deepcopy(entries if method == "GET" else entry)
+            for value in visible if method == "GET" else [visible]:
+                next(field for field in value["fields"] if field["name"] == "apiKey")["value"] = "********"
+            return visible
+
+        with patch("proxy_integrations.api_request", side_effect=fake_api):
+            self.store.sync_sonarr()
+            self.store.data["sonarrMappings"] = {}
+            self.assertEqual([value["action"] for value in self.store.sync_sonarr()["entries"]], ["updated", "updated"])
+            self.assertEqual(len(entries), 2)
+            self.store.save_feeds(FEEDS[1:])
+            self.assertEqual([value["action"] for value in self.store.sync_sonarr()["entries"]], ["updated", "disabled"])
+            removed = next(value for value in entries if value["name"] == FEEDS[0]["name"])
+            self.assertFalse(removed["enableInteractiveSearch"] or removed["enableAutomaticSearch"])
+            self.assertEqual([value["action"] for value in self.store.sync_sonarr()["entries"]], ["updated"])
+
+    def test_weak_revision_from_a_compressing_reverse_proxy_is_accepted(self):
+        from proxy_integrations import ConfigurationConflict, check_revision, configuration_etag
+        check_revision("W/" + configuration_etag([1]), [1])
+        with self.assertRaises(ConfigurationConflict):
+            check_revision("W/" + configuration_etag([1]), [2])
+
     def test_api_errors_never_echo_secrets_or_response_bodies(self):
         import urllib.error
         error = urllib.error.HTTPError("http://host/?apikey=secret", 401, "secret response", {}, None)
@@ -189,18 +226,23 @@ class FeedHTTPTests(unittest.TestCase):
         module = cls.module
         module.configured_indexers = lambda: [{"id": "prowlarr-1", "name": "Nyaa", "type": "torznab"}, {"id": "prowlarr-2", "name": "Lime", "type": "torznab"}]
         cls.calls = []
+        cls.copies = 1
+        cls.failing = False
+        cls.rule_loads = []
         cls.series = []
         module.fetch_sonarr_series = lambda: cls.series
         cls.rules = {"anime": {"defaults": {"query-expansion": {"enabled": False}}, "customRules": []},
                      "tv": {"defaults": {key: {"enabled": False} for key in ("query-expansion", "season-classification", "dual-audio", "year-hygiene")}, "customRules": []}}
 
         def fetch(query, source, season=None, episode=None, params=None):
-            cls.calls.append((source, query, copy.deepcopy(params)))
+            cls.calls.append((source, query, copy.deepcopy(params), season))
+            if cls.failing:
+                raise OSError("unavailable")
             titles = ["[Judas] My Show S01E02 [Dual Audio]", "[Judas] My Show S01 [Batch]", "[Judas] My Show - 02 [Dual Audio]", "[Judas] Wrong Series S01E02"] if source == "prowlarr-1" else ["My.Show.S01E02.Dual.Audio", "My.Show.S01.Complete", "My.Show.2026.09.30.1080p", "My.Show.1x03.1080p", "Wrong.Series.S01E02"]
-            return [module.Release(title, title, f"https://tracker/{index}", f"http://prowlarr/download/{index}?apikey=upstream-secret", "", 10, 3, 1, 0, "", "5070" if source == "prowlarr-1" else "5040", "", indexer_id=source, indexer_name=source) for index, title in enumerate(titles)]
+            return [module.Release(title, title, f"https://tracker/{index}/{number}", f"http://prowlarr/download/{index}?apikey=upstream-secret", "", 10, 3, 1, 0, "", "5070" if source == "prowlarr-1" else "5040", "", indexer_id=source, indexer_name=source) for number in range(cls.copies) for index, title in enumerate(titles)]
 
         module.fetch_torznab = fetch
-        install(module, feeds_provider=lambda: FEEDS, feed_rules_provider=lambda feed_id: cls.rules[feed_id], feed_key_provider=lambda: "test-feed-key")
+        install(module, feeds_provider=lambda: FEEDS, feed_rules_provider=lambda feed_id: cls.rule_loads.append(feed_id) or cls.rules[feed_id], feed_key_provider=lambda: "test-feed-key")
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), module.Handler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -244,7 +286,59 @@ class FeedHTTPTests(unittest.TestCase):
         self.calls.clear()
         with patch.dict(self.rules["anime"]["defaults"], {"query-expansion": {"enabled": True}}):
             self.request("anime", "t=tvsearch&q=My+Show&season=1&cat=5070")
+            self.assertEqual([(call[1], call[3]) for call in self.calls], [("My Show", None)])
+            self.calls.clear()
+            type(self).copies = 10
+            try:
+                self.request("anime", "t=tvsearch&q=My+Show&season=1&cat=5070")
+            finally:
+                type(self).copies = 1
         self.assertGreater(len(self.calls), 3)
+        # Prowlarr appends the season parameter to the query, so a term must not repeat it.
+        for _source, term, _params, season in self.calls:
+            self.assertFalse(season and "Season" in term, (term, season))
+
+    def test_simplified_sonarr_spelling_finds_the_library_series(self):
+        titles = ["My Show's Ill-Fated & Grand Café", "The My Show"]
+        scoped = [{**feed, "animeTagId": 2, "tvTagId": 5} for feed in FEEDS]
+        original = copy.deepcopy(FEEDS)
+        try:
+            FEEDS[:] = scoped
+            for title, sent in zip(titles, ("My Shows Ill Fated and Grand Cafe", "My Show")):
+                self.series[:] = [{"title": title, "tvdbId": 101, "tags": [2]}]
+                self.calls.clear()
+                self.assertEqual(self.request("anime", "t=tvsearch&season=1&ep=2&cat=5070&q=" + urllib.parse.quote(sent))[0], 200)
+                self.assertTrue(self.calls, title)
+        finally:
+            FEEDS[:] = original
+            self.series.clear()
+
+    def test_failed_upstreams_are_not_reported_as_an_empty_search(self):
+        type(self).failing = True
+        try:
+            self.assertEqual(self.request("tv", "t=tvsearch&q=My+Show&season=1&ep=2")[0], 503)
+        finally:
+            type(self).failing = False
+
+    def test_offset_and_limit_page_through_results(self):
+        type(self).copies = 130
+        try:
+            first = ET.fromstring(self.request("tv", "t=tvsearch&q=My+Show&season=1&ep=2&offset=0&limit=100")[1])
+            second = ET.fromstring(self.request("tv", "t=tvsearch&q=My+Show&season=1&ep=2&offset=100&limit=100")[1])
+        finally:
+            type(self).copies = 1
+        pages = [{item.findtext("guid") for item in page.findall("./channel/item")} for page in (first, second)]
+        self.assertEqual([len(page) for page in pages], [100, 30])
+        self.assertFalse(pages[0] & pages[1])
+
+    def test_rules_are_loaded_once_per_search(self):
+        type(self).copies = 50
+        self.rule_loads.clear()
+        try:
+            self.request("anime", "t=tvsearch&q=My+Show&season=1&ep=2&cat=5070")
+        finally:
+            type(self).copies = 1
+        self.assertEqual(self.rule_loads, ["anime"])
 
     def test_episode_searches_use_only_own_upstream_and_own_rules(self):
         self.calls.clear()
@@ -321,6 +415,13 @@ class FeedHTTPTests(unittest.TestCase):
 
 
 class UpstreamRequestTests(unittest.TestCase):
+    def test_search_cache_drops_expired_and_oldest_entries(self):
+        import nyaa_season_proxy as proxy
+        with patch.object(proxy, "_CACHE", {"expired": (0, [])}), patch.object(proxy, "MAX_CACHED_SEARCHES", 2):
+            for key in ("a", "b", "c"):
+                proxy.remember(key, [])
+            self.assertEqual(list(proxy._CACHE), ["b", "c"])
+
     def test_generic_tracker_falls_back_to_search_and_parent_tv_category(self):
         import nyaa_season_proxy as proxy
         source = {"id": "lime-test", "name": "Lime", "type": "torznab", "url": "http://prowlarr/22/api",

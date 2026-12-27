@@ -2,34 +2,49 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from contextvars import ContextVar
 import hmac
+import os
 import re
+import threading
+import time
+import unicodedata
 import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 
 YEAR_TOKEN = re.compile(r"(?<!\d)[(\[]\s*(?:19|20)\d{2}\s*[)\]]")
+NOT_ALNUM = r"(?![A-Za-z0-9])"
+# A bare number is not an episode when it is a year, a bit depth, or a decimal.
+EPISODE_NUMBER = r"(?!(?:19|20)\d{2}(?!\d))\d{1,4}(?:v\d+)?(?![A-Za-z0-9]|\.\d|[ ._-]*bits?\b)"
 SEASON_TOKEN = re.compile(
     r"(?ix)"
-    r"\bS(?P<s_num>\d{1,2})(?:[ ._-]*E(?P<s_ep>\d{1,3}))?\b"
-    r"|\b(?P<x_num>\d{1,2})x(?P<x_ep>\d{1,3})\b"
-    r"|(?P<ordinal>\d{1,2})(?:st|nd|rd|th)\s+Season\b"
-    r"|(?P<season_word>\bSeason)(?:[ ._-]*)(?P<w_num>\d{1,2})\b"
+    r"(?<![A-Za-z0-9])S(?P<s_num>\d{1,2})(?:[ ._-]*EP?(?P<s_ep>\d{1,4})(?:v\d+)?(?=E\d|[^A-Za-z0-9]|$)|" + NOT_ALNUM + r")"
+    r"|(?<![A-Za-z0-9])(?P<x_num>\d{1,2})x(?P<x_ep>\d{1,3})(?:v\d+)?" + NOT_ALNUM +
+    r"|(?P<ordinal>\d{1,2})(?:st|nd|rd|th)[ ._]+Season\b"
+    r"|(?<![A-Za-z0-9])(?P<season_word>Seasons?)(?:[ ._-]*)(?P<w_num>\d{1,2})" + NOT_ALNUM
 )
+SEASON_RANGE_END = re.compile(
+    r"(?ix)\s*(?:[-~+&,]|\bto\b|\band\b)\s*(?:S|Seasons?[ ._-]*)(?P<end>\d{1,2})" + NOT_ALNUM
+)
+PLURAL_SEASON_RANGE_END = re.compile(r"(?ix)\s*(?:[-~+&,]|\bto\b|\band\b)\s*(?P<end>\d{1,2})" + NOT_ALNUM)
 EPISODE_AFTER_SEASON = re.compile(
-    r"(?ix)(?:\s*[-:]\s*|[ ._-]+(?:Episode|Ep|E)[ ._-]*)(?P<start>\d{1,3})"
-    r"(?:\s*(?P<separator>[-~])\s*(?P<end>\d{1,3}))?"
+    r"(?ix)(?:\s*[-:]\s*(?!(?:1080|1440|2160)(?!\d))|[ ._-]+(?:Episode|Ep|E)[ ._-]*)(?P<start>" + EPISODE_NUMBER + r")"
+    r"(?:\s*(?P<separator>[-~])\s*(?P<end>" + EPISODE_NUMBER + r"))?"
 )
-RANGE_END_AFTER_EPISODE = re.compile(r"(?ix)\s*[-~]\s*(?:\d{1,2}x)?E?(?P<end>\d{1,3})\b")
+RANGE_END_AFTER_EPISODE = re.compile(
+    r"(?ix)(?P<separator>\s*[-~]\s*|(?=E\d))(?:\d{1,2}x|S\d{1,2}(?=E))?(?P<e>E)?(?P<end>" + EPISODE_NUMBER.replace("(?![A-Za-z0-9]", "(?!(?!E\\d)[A-Za-z0-9]", 1) + r")"
+)
 FALLBACK_EPISODE = re.compile(
-    r"(?ix)(?:^|\s)-\s*(?P<start>\d{1,3})"
-    r"(?:\s*(?P<separator>[-~])\s*(?P<end>\d{1,3}))?(?=$|\s|[\[(])"
+    r"(?ix)(?:^|[\s_])-[\s_]*(?P<start>" + EPISODE_NUMBER + r")"
+    r"(?:\s*(?P<separator>[-~])\s*(?P<end>" + EPISODE_NUMBER + r"))?(?=$|[\s_\[(]|\.(?:mkv|mp4|avi)\b)"
 )
+RECAP_EPISODE = re.compile(r"(?ix)(?:[\s_]-[\s_]*|E)\d{1,4}\.5(?=$|[\s_\[(v])")
 BATCH_MARKER = re.compile(r"(?ix)\b(?:batch|complete|collection)\b")
-EXPLICIT_EPISODE = re.compile(r"(?ix)\b(?:Episode|Ep|E)[ ._-]*(?P<start>\d{1,3})\b")
+EXPLICIT_EPISODE = re.compile(r"(?ix)(?<![A-Za-z0-9])(?:Episode|Ep|E)[ ._-]*(?P<start>" + EPISODE_NUMBER + r")")
 DUAL_AUDIO_MARKER = re.compile(r"(?ix)\bdual[\s._-]*audio\b")
 TORZNAB_NS = "http://torznab.com/schemas/2015/feed"
 ATOM_NS = "http://www.w3.org/2005/Atom"
@@ -46,6 +61,72 @@ class ParsedRelease:
     episode_start_pos: Optional[int] = None
     episode_end_pos: Optional[int] = None
     cleaned_title: str = ""
+    season_end: Optional[int] = None
+
+    def covers_season(self, season: Optional[int]) -> bool:
+        if self.season is None or season is None:
+            return self.season == season
+        return self.season <= season <= (self.season_end or self.season)
+
+
+APOSTROPHES = re.compile("['`\u00b4\u2018\u2019]")
+ACCENTS = re.compile("[\u0300-\u036f]")
+# Sonarr removes apostrophes from queries, so these spellings can stand for either form.
+CONTRACTIONS = frozenset("ill im ive id dont doesnt didnt cant couldnt wont wouldnt isnt arent wasnt youre youll theyre thats lets".split())
+STOP_WORDS = frozenset("a an and as at for from in of on the to with".split())
+MAX_SEARCH_WORDS = 8
+
+
+def _strip_accents(text: str) -> str:
+    return unicodedata.normalize("NFC", ACCENTS.sub("", unicodedata.normalize("NFKD", text)))
+
+
+def title_key(text: str) -> str:
+    """Compare a library title with the simplified spelling Sonarr puts in queries."""
+    text = re.sub(r"(?i)^the\s+", "", str(text or "").strip()).replace("&", " and ")
+    text = APOSTROPHES.sub("", text).replace(".", "")
+    return " ".join(re.findall(r"[^\W_]+", _strip_accents(text).casefold()))
+
+
+def release_words(text: str) -> set:
+    text = APOSTROPHES.sub("", text).replace("&", " and ")
+    text = re.sub(r"(?<![^\W_])(?:[^\W\d_]\.){2,}", lambda match: match.group(0).replace(".", "") + " ", text)
+    return set(re.findall(r"[a-z0-9]+", _strip_accents(text).casefold()))
+
+
+def plain_query(text: str) -> str:
+    """Spell a title the way scene releases do, without punctuation."""
+    text = APOSTROPHES.sub("", text).replace("&", " and ")
+    return " ".join(re.findall(r"[^\W_]+", _strip_accents(text)))
+
+
+def structured_terms(query: str) -> List[str]:
+    """Return spellings for trackers that receive season and episode separately."""
+    terms = [plain_query(query)]
+    if APOSTROPHES.search(query):
+        terms.append(query)
+    return [term for term in dict.fromkeys(terms) if term]
+
+
+def broad_terms(query: str) -> List[str]:
+    """Leave out words whose spelling varies, because anime trackers require every word."""
+    kept = []
+    varies = False
+    for word in query.split():
+        decomposed = unicodedata.normalize("NFKD", word)
+        if APOSTROPHES.search(word) or ACCENTS.search(decomposed) or word.casefold().strip(".,!?") in CONTRACTIONS:
+            varies = True
+        elif word.casefold() not in {"&", "and"}:
+            kept.extend(re.findall(r"[^\W_]+", word))
+    if kept and kept[0].casefold() == "the" and len(kept) > 2:
+        kept = kept[1:]
+    if varies and sum(word.casefold() not in STOP_WORDS for word in kept) < 2:
+        return structured_terms(query)
+    return [" ".join(kept[:MAX_SEARCH_WORDS])] if kept else structured_terms(query)
+
+
+class UpstreamUnavailable(RuntimeError):
+    """Every upstream request for a search failed."""
 
 
 def strip_year_tokens(title: str) -> str:
@@ -66,14 +147,22 @@ def parse_release_title(
     title: str,
     requested_season: Optional[int] = None,
     strip_year: bool = True,
+    infer_season: Optional[bool] = None,
 ) -> ParsedRelease:
-    """Classify a title without treating years, resolution, or bit depth as episodes."""
+    """Classify a title without treating years, resolution, or bit depth as episodes.
+
+    A title that names no season is only assumed to be season 1, unless the
+    caller knows that the title itself belongs to the requested season.
+    """
+    if infer_season is None:
+        infer_season = requested_season == 1
     cleaned = strip_year_tokens(title) if strip_year else title
     date = re.search(r"(?<!\d)((?:19|20)\d{2})[._-](\d{2})[._-](\d{2})(?!\d)", cleaned)
     if date:
         return ParsedRelease(int(date.group(1)), None, None, "episode", cleaned_title=cleaned)
     marker = SEASON_TOKEN.search(cleaned)
     season: Optional[int] = None
+    season_end: Optional[int] = None
     episode_start: Optional[int] = None
     episode_end: Optional[int] = None
     marker_start: Optional[int] = None
@@ -91,31 +180,50 @@ def parse_release_title(
             episode_start_pos = marker.start(episode_group)
             episode_end_pos = marker.end(episode_group)
             after_episode = RANGE_END_AFTER_EPISODE.match(cleaned, marker.end())
-            if after_episode:
-                episode_end = int(after_episode.group("end"))
+            while after_episode:
+                end = _episode_number(after_episode.group("end"))
+                # "S01E05 - 100 Years" is an episode title, not a range.
+                spaced = " " in after_episode.group("separator") and "~" not in after_episode.group("separator")
+                if end <= episode_start or (spaced and not after_episode.group("e") and not BATCH_MARKER.search(cleaned)):
+                    break
+                episode_end = end
                 episode_end_pos = after_episode.end("end")
+                after_episode = RANGE_END_AFTER_EPISODE.match(cleaned, episode_end_pos)
         else:
-            after = EPISODE_AFTER_SEASON.match(cleaned, marker.end())
+            following = SEASON_RANGE_END.match(cleaned, marker.end())
+            if not following and (marker.group("season_word") or "").casefold() == "seasons":
+                following = PLURAL_SEASON_RANGE_END.match(cleaned, marker.end())
+            while following and int(following.group("end")) > (season_end or season):
+                season_end = int(following.group("end"))
+                following = SEASON_RANGE_END.match(cleaned, following.end())
+            after = None if season_end else EPISODE_AFTER_SEASON.match(cleaned, marker.end())
             if after:
-                episode_start = int(after.group("start"))
+                episode_start = _episode_number(after.group("start"))
                 episode_start_pos = after.start("start")
                 episode_end_pos = after.end("start")
                 if after.group("end"):
-                    episode_end = int(after.group("end"))
+                    episode_end = _episode_number(after.group("end"))
                     episode_end_pos = after.end("end")
     else:
         fallback = FALLBACK_EPISODE.search(cleaned) or EXPLICIT_EPISODE.search(cleaned)
         if fallback:
-            episode_start = int(fallback.group("start"))
+            episode_start = _episode_number(fallback.group("start"))
             episode_start_pos = fallback.start("start")
             episode_end_pos = fallback.end("start")
             if fallback.groupdict().get("end"):
-                episode_end = int(fallback.group("end"))
+                episode_end = _episode_number(fallback.group("end"))
                 episode_end_pos = fallback.end("end")
-            if requested_season is not None:
+            if requested_season is not None and infer_season:
                 season = requested_season
 
+    if episode_start is None and season_end is None and RECAP_EPISODE.search(cleaned):
+        return ParsedRelease(season, None, None, "episode", cleaned_title=cleaned)
+
     if season is None:
+        if requested_season is not None and episode_start is not None:
+            long_range = episode_end is not None and (episode_end - episode_start + 1 >= 10 or BATCH_MARKER.search(cleaned))
+            kind = "unknown" if long_range else "episode" if episode_end is None else "range"
+            return ParsedRelease(None, episode_start, episode_end, kind, cleaned_title=cleaned)
         return ParsedRelease(None, episode_start, episode_end, "unknown", cleaned_title=cleaned)
 
     if episode_start is None:
@@ -137,7 +245,18 @@ def parse_release_title(
         episode_start_pos=episode_start_pos,
         episode_end_pos=episode_end_pos,
         cleaned_title=cleaned,
+        season_end=season_end,
     )
+
+
+def _episode_number(value: str) -> int:
+    return int(re.match(r"\d+", value).group(0))
+
+
+def _version_suffix(parsed: ParsedRelease, replaced: str) -> str:
+    """Keep "v2" so that Sonarr still recognizes a corrected release."""
+    match = re.search(r"(?i)\dv\d+$", replaced) if parsed.kind == "episode" else None
+    return match.group(0)[1:] if match else ""
 
 
 def _trim_marker_wrappers(text: str, start: int, end: int) -> Tuple[int, int]:
@@ -173,6 +292,9 @@ def rewrite_title(
     if parsed.kind == "unknown" or parsed.season is None:
         return add_dual_audio_language_tokens(title) if dual_audio else title
 
+    if parsed.season_end is not None:
+        return add_dual_audio_language_tokens(title) if dual_audio else title
+
     text = parsed.cleaned_title
     if parsed.kind == "pack":
         replacement = f"S{parsed.season:02d}"
@@ -187,10 +309,11 @@ def rewrite_title(
             end = parsed.episode_end_pos
         elif parsed.episode_start_pos is not None and parsed.marker_end <= parsed.episode_start_pos:
             end = parsed.episode_start_pos
-        text = text[:start] + replacement + text[end:]
+        text = text[:start] + replacement + _version_suffix(parsed, text[start:end]) + text[end:]
     elif parsed.episode_start_pos is not None:
         prefix = re.sub(r"\s*-\s*$", " ", text[:parsed.episode_start_pos])
-        text = prefix + replacement + text[parsed.episode_end_pos or parsed.episode_start_pos:]
+        end = parsed.episode_end_pos or parsed.episode_start_pos
+        text = prefix + replacement + _version_suffix(parsed, text[parsed.episode_start_pos:end]) + text[end:]
 
     normalized = re.sub(r"\s{2,}", " ", text).strip()
     return add_dual_audio_language_tokens(normalized) if dual_audio else normalized
@@ -252,7 +375,11 @@ def search_variants(
         for base in bases:
             base = re.sub(r"(?ix)\b(?:S[ ._-]*0?\d{1,2}|Season[ ._-]*0?\d{1,2})\b", "", base)
             base = re.sub(r"\s{2,}", " ", base).strip(" -_.")
-            for value in (f"{base} {episode:02d}", f"{base} E{episode:02d}", f"{base} S{season or 1:02d}E{episode:02d}"):
+            number = 1 if season is None else season
+            values_for_base = [f"{base} S{number:02d}E{episode:02d}", f"{base} {episode:02d}", f"{base} E{episode:02d}"]
+            if number > 1:
+                values_for_base.insert(1, f"{base} S{number} {episode:02d}")
+            for value in values_for_base:
                 add(value)
     else:
         add(query)
@@ -277,9 +404,17 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
     original_magnet_url = module.Release.magnet_url
     original_preferred_download_url = module.Release.preferred_download_url
     active_feed = ContextVar("proxy_active_feed", default=None)
+    active_rules = ContextVar("proxy_active_rules", default=None)
+    source_slots: Dict[str, threading.BoundedSemaphore] = {}
+    source_slots_lock = threading.Lock()
+    search_timeout = max(1, int(os.environ.get("SEARCH_TIMEOUT_SECONDS", "45")))
     request_parameters = ContextVar("proxy_request_parameters", default=None)
 
     def current_rules() -> dict:
+        snapshot = active_rules.get()
+        return snapshot if snapshot is not None else load_rules()
+
+    def load_rules() -> dict:
         feed = active_feed.get()
         if feed is not None and feed_rules_provider is not None:
             return feed_rules_provider(feed["id"])
@@ -292,20 +427,59 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
         return current_rules().get("defaults", {}).get(rule_id, {}).get("enabled", True)
 
     def matches_series(release: object, query: str) -> bool:
-        if not default_enabled("series-anchor"):
-            return True
-        words = re.findall(r"[a-z0-9]+", query.lower())
-        stop_words = {"a", "an", "and", "at", "for", "from", "in", "of", "on", "the", "to", "with"}
-        anchors = [word for word in words if word not in stop_words and len(word) > 1]
-        anchors = anchors[:3] if len(anchors) > 2 else anchors
-        release_words = set(re.findall(r"[a-z0-9]+", release.normalized_title.lower()))
-        return not anchors or all(word in release_words for word in anchors)
+        anchors = [word for word in re.findall(r"[a-z0-9]+", title_key(query)) if word not in STOP_WORDS and len(word) > 1][:3]
+        words = release_words(release.normalized_title)
+        return all(word in words for word in anchors)
+
+    def fetch_all(requests: List[tuple], deadline: float) -> List[tuple]:
+        """Run (source, term, season, episode) requests in parallel, in a stable order."""
+        params = request_parameters.get()
+
+        def fetch(source, term, season, episode):
+            with source_slots_lock:
+                slot = source_slots.setdefault(source["id"], threading.BoundedSemaphore(2))
+            if not slot.acquire(timeout=max(0, deadline - time.monotonic())):
+                raise TimeoutError
+            try:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError
+                if is_nyaa(source):
+                    return original_fetch_nyaa(term)
+                args = (term, source["id"], season, episode)
+                return original_fetch_torznab(*args, params=params) if params is not None else original_fetch_torznab(*args)
+            finally:
+                slot.release()
+
+        outcomes = []
+        if not requests:
+            return outcomes
+        pool = ThreadPoolExecutor(max_workers=min(12, len(requests)), thread_name_prefix="search")
+        try:
+            futures = [pool.submit(fetch, *request) for request in requests]
+            for request, future in zip(requests, futures):
+                try:
+                    outcomes.append((request, future.result(timeout=max(0, deadline - time.monotonic()))))
+                except Exception as error:
+                    detail = f" {error.code}" if hasattr(error, "code") else ""
+                    print(f"fetch failed for indexer={request[0]['id']!r}: {type(error).__name__}{detail}")
+                    outcomes.append((request, None))
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+        return outcomes
+
+    def is_nyaa(source: dict) -> bool:
+        return source.get("type", "nyaa" if source["id"] == "nyaa" else "torznab") == "nyaa"
+
+    def is_full(source: dict, found: List[object]) -> bool:
+        # Nyaa's RSS holds 75 items. Other trackers vary, so assume a small page.
+        return len(found) >= (75 if is_nyaa(source) else 25)
 
     def collect(
         queries: Iterable[str],
         season: Optional[str],
         episode: Optional[str],
         series_year: Optional[int],
+        season_titles: Iterable[str] = (),
     ) -> List[object]:
         requested_season = original_parse_season(season)
         requested_episode = int(episode) if episode and episode.isdigit() else None
@@ -325,108 +499,143 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
         if daily_date:
             is_episode_search, is_season_search = True, False
             requested_season = None
-        for query in queries:
-            variants = (
-                search_variants(query, requested_season, requested_episode, series_year)
-                if default_enabled("query-expansion")
-                else [query]
-            )
-            for variant_index, variant in enumerate(variants):
-                for source in sources:
-                    if params and "5070" not in params.get("cat", []) and source.get("type") == "nyaa":
-                        continue
-                    # Anime aliases need the full expansion set, including through Prowlarr.
-                    anime_request = bool(feed and params and "5070" in params.get("cat", []))
-                    if source["id"] != "nyaa" and not anime_request and variant_index >= 3:
-                        continue
-                    try:
-                        if source.get("type", "nyaa" if source["id"] == "nyaa" else "torznab") == "nyaa":
-                            source_releases = original_fetch_nyaa(variant)
-                        else:
-                            args = (variant, source["id"], season, episode)
-                            source_releases = original_fetch_torznab(*args, params=params) if params is not None else original_fetch_torznab(*args)
-                        for release in source_releases:
-                            if getattr(release, "indexer_id", source["id"]) != source["id"]:
-                                release = replace(release, indexer_id=source["id"], indexer_name=source["name"])
-                            if not matches_series(release, query):
-                                continue
-                            if feed:
-                                categories = set(str(value) for value in getattr(release, "categories", ()) or (getattr(release, "category_id", ""),))
-                                allowed = set(params.get("cat", [])) if params else set()
-                                if allowed == {"5070"} and categories.intersection(str(value) for value in range(5001, 6000)) and "5070" not in categories:
-                                    continue
-                                if "5070" not in allowed and "5070" in categories:
-                                    continue
-                            parsed = parse_release_title(
-                                release.title,
-                                1 if absolute_search else requested_season,
-                                strip_year=default_enabled("year-hygiene"),
-                            )
-                            if daily_date and default_enabled("episode-isolation"):
-                                if not re.search(r"(?<!\d)" + re.escape(daily_date).replace(r"\-", "[._-]") + r"(?!\d)", release.title):
-                                    continue
-                            elif is_episode_search and default_enabled("episode-isolation"):
-                                if parsed.kind != "episode" or parsed.episode_start != requested_episode or parsed.season != requested_season:
-                                    if not (absolute_search and parsed.kind == "episode" and parsed.marker_start is None and parsed.episode_start == requested_episode):
-                                        continue
-                            elif is_season_search and default_enabled("season-isolation"):
-                                if parsed.kind in ("episode", "range"):
-                                    continue
-                                if parsed.season not in (None, requested_season):
-                                    continue
-                            elif not is_episode_search and not is_season_search and parsed.kind not in ("pack", "unknown"):
-                                continue
+        expand = default_enabled("query-expansion")
+        anime_request = bool(feed and params and "5070" in params.get("cat", []))
+        season_titles = set(season_titles)
+        strip_year = default_enabled("year-hygiene")
+        check_series = default_enabled("series-anchor")
+        first_requests: List[tuple] = []
+        titles: Dict[tuple, str] = {}
+        broad_requests = set()
 
-                            normalized_title = rewrite_title(
-                                release.title,
-                                parsed,
-                                normalize=default_enabled("season-classification") and not absolute_search and not daily_date,
-                                dual_audio=default_enabled("dual-audio"),
-                            )
-                            excluded = False
-                            matched_preferences = False
-                            for rule in custom_rules:
-                                if not rule.get("enabled", True):
-                                    continue
-                                indexer = rule.get("indexer", "all")
-                                if indexer not in ("all", release.indexer_id):
-                                    continue
-                                scope = rule.get("scope", "all")
-                                if scope == "episodes" and not is_episode_search:
-                                    continue
-                                if scope == "seasons" and not is_season_search:
-                                    continue
-                                match = str(rule.get("match", ""))
-                                if not match or match.casefold() not in release.title.casefold():
-                                    continue
-                                action = rule.get("action")
-                                if action == "exclude":
-                                    excluded = True
-                                    break
-                                if action == "prefer":
-                                    matched_preferences = True
-                                elif action == "rewrite":
-                                    normalized_title = re.sub(
-                                        re.escape(match),
-                                        lambda _match: str(rule.get("value", "")),
-                                        normalized_title,
-                                        count=1,
-                                        flags=re.IGNORECASE,
-                                    )
-                                elif action == "annotate":
-                                    annotation = str(rule.get("value", "")).strip()
-                                    if annotation:
-                                        normalized_title = f"{normalized_title.rstrip()} [{annotation}]"
-                            if excluded:
+        def plan(target: List[tuple], source: dict, term: str, query: str, *, structured: bool) -> None:
+            request = (source, term, season if structured else None, episode if structured else None)
+            key = (source["id"], *request[1:])
+            if key not in titles:
+                titles[key] = query
+                target.append(request)
+
+        sources = [source for source in sources
+                   if not (is_nyaa(source) and params and "5070" not in params.get("cat", []))]
+        for query in queries:
+            for source in sources:
+                broad = is_nyaa(source) or not feed or (anime_request and expand)
+                if not is_nyaa(source) and not (anime_request and expand):
+                    for term in structured_terms(query):
+                        plan(first_requests, source, term, query, structured=True)
+                if broad and (expand or is_nyaa(source)):
+                    for term in broad_terms(query):
+                        plan(first_requests, source, term, query, structured=False)
+                        broad_requests.add((source["id"], term, None, None))
+
+        deadline = time.monotonic() + search_timeout
+        outcomes = fetch_all(first_requests, deadline)
+        # The title alone already covers every longer query. Narrow it only when
+        # the tracker's page was full, or when a tracker may need structured input.
+        follow_up: List[tuple] = []
+        for (source, term, *_rest), found in outcomes:
+            if not expand or found is None or (source["id"], term, None, None) not in broad_requests or _rest != [None, None]:
+                continue
+            query = titles[(source["id"], term, None, None)]
+            if is_full(source, found):
+                for variant in search_variants(term, requested_season, requested_episode, series_year):
+                    plan(follow_up, source, variant, query, structured=False)
+            if anime_request and not is_nyaa(source) and (not found or is_full(source, found)):
+                for variant in structured_terms(query):
+                    plan(follow_up, source, variant, query, structured=True)
+        outcomes += fetch_all(follow_up, deadline)
+        if outcomes and all(found is None for _request, found in outcomes):
+            raise UpstreamUnavailable
+
+        for (source, *rest), source_releases in outcomes:
+            query = titles[(source["id"], *rest)]
+            query_key = title_key(query)
+            for release in source_releases or ():
+                try:
+                    if getattr(release, "indexer_id", source["id"]) != source["id"]:
+                        release = replace(release, indexer_id=source["id"], indexer_name=source["name"])
+                    if check_series and not matches_series(release, query):
+                        continue
+                    if feed:
+                        categories = set(str(value) for value in getattr(release, "categories", ()) or (getattr(release, "category_id", ""),))
+                        allowed = set(params.get("cat", [])) if params else set()
+                        if allowed == {"5070"} and categories.intersection(str(value) for value in range(5001, 6000)) and "5070" not in categories:
+                            continue
+                        if "5070" not in allowed and "5070" in categories:
+                            continue
+                    parsed = parse_release_title(
+                        release.title,
+                        1 if absolute_search else requested_season,
+                        strip_year=strip_year,
+                        infer_season=absolute_search or requested_season == 1 or (
+                            query_key in season_titles and set(re.findall(r"[a-z0-9]+", query_key)) <= release_words(release.title)
+                        ),
+                    )
+                    if daily_date and default_enabled("episode-isolation"):
+                        if not re.search(r"(?<!\d)" + re.escape(daily_date).replace(r"\-", "[._-]") + r"(?!\d)", release.title):
+                            continue
+                    elif is_episode_search and default_enabled("episode-isolation"):
+                        if parsed.kind != "episode" or parsed.episode_start != requested_episode or parsed.season != requested_season:
+                            if not (absolute_search and parsed.kind == "episode" and parsed.marker_start is None and parsed.episode_start == requested_episode):
                                 continue
-                            results.setdefault(
-                                release.guid,
-                                replace(release, normalized_title=normalized_title),
+                    elif is_season_search and default_enabled("season-isolation"):
+                        if parsed.kind in ("episode", "range"):
+                            continue
+                        if parsed.season is not None and not parsed.covers_season(requested_season):
+                            continue
+                    elif not is_episode_search and not is_season_search and parsed.kind not in ("pack", "unknown"):
+                        continue
+
+                    normalized_title = rewrite_title(
+                        release.title,
+                        parsed,
+                        normalize=default_enabled("season-classification") and not absolute_search and not daily_date,
+                        dual_audio=default_enabled("dual-audio"),
+                    )
+                    excluded = False
+                    matched_preferences = False
+                    for rule in custom_rules:
+                        if not rule.get("enabled", True):
+                            continue
+                        indexer = rule.get("indexer", "all")
+                        if indexer not in ("all", release.indexer_id):
+                            continue
+                        scope = rule.get("scope", "all")
+                        if scope == "episodes" and not is_episode_search:
+                            continue
+                        if scope == "seasons" and not is_season_search:
+                            continue
+                        match = str(rule.get("match", ""))
+                        if not match or match.casefold() not in release.title.casefold():
+                            continue
+                        action = rule.get("action")
+                        if action == "exclude":
+                            excluded = True
+                            break
+                        if action == "prefer":
+                            matched_preferences = True
+                        elif action == "rewrite":
+                            normalized_title = re.sub(
+                                re.escape(match),
+                                lambda _match: str(rule.get("value", "")),
+                                normalized_title,
+                                count=1,
+                                flags=re.IGNORECASE,
                             )
-                            if matched_preferences:
-                                preferred_releases.add(release.guid)
-                    except Exception as error:
-                        print(f"fetch failed for indexer={source['id']!r}: {type(error).__name__}")
+                        elif action == "annotate":
+                            annotation = str(rule.get("value", "")).strip()
+                            if annotation:
+                                normalized_title = f"{normalized_title.rstrip()} [{annotation}]"
+                    if excluded:
+                        continue
+                    results.setdefault(
+                        release.guid,
+                        replace(release, normalized_title=normalized_title),
+                    )
+                    if matched_preferences:
+                        preferred_releases.add(release.guid)
+                except (AttributeError, TypeError, ValueError) as error:
+                    print(f"skipped a malformed release from indexer={source['id']!r}: {type(error).__name__}")
         return sorted(
             results.values(),
             key=lambda release: (release.guid in preferred_releases, release.seeders),
@@ -501,31 +710,47 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
         if feed and re.fullmatch(r"\d{4}", season) and re.fullmatch(r"\d{2}/\d{2}", episode):
             upstream["_date"] = f"{season}-{episode.replace('/', '-')}"
         parameter_token = request_parameters.set(upstream if feed else None)
+        rules_token = active_rules.set(load_rules())
         try:
             perform_search(self, params, season, episode, feed)
+        except UpstreamUnavailable:
+            # An empty feed would tell Sonarr that the search worked.
+            self.send_error(503, "Upstream indexers are unavailable")
         finally:
+            active_rules.reset(rules_token)
             request_parameters.reset(parameter_token)
 
+    def series_titles(series: dict) -> List[str]:
+        return [series.get("title") or ""] + [value.get("title") or "" for value in series.get("alternateTitles") or []]
+
+    def find_series(tvdb_id: str, imdb_id: str, query: str) -> List[dict]:
+        found = []
+        wanted = title_key(query)
+        for series in original_fetch_sonarr_series():
+            if tvdb_id or imdb_id:
+                if tvdb_id and str(series.get("tvdbId", "")) != tvdb_id:
+                    continue
+                if imdb_id and str(series.get("imdbId", "")).casefold() != imdb_id:
+                    continue
+            elif not wanted or wanted not in {title_key(title) for title in series_titles(series)}:
+                continue
+            found.append(series)
+        return found
+
     def perform_search(self: object, params, season, episode, feed) -> None:
-        series_year: Optional[int] = None
         tvdb_id = original_first(params, "tvdbid", "").strip()
-        identified_search = any(original_first(params, key, "").strip() for key in ("q", "tvdbid", "imdbid"))
-        if feed and identified_search and (feed.get("animeTagId") or feed.get("tvTagId")):
-            imdb_id = original_first(params, "imdbid", "").strip().casefold()
-            query = original_first(params, "q", "").strip()
-            normalize = lambda text: " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
-            candidates = []
-            for series in original_fetch_sonarr_series():
-                if tvdb_id or imdb_id:
-                    if tvdb_id and str(series.get("tvdbId", "")) != tvdb_id:
-                        continue
-                    if imdb_id and str(series.get("imdbId", "")).casefold() != imdb_id:
-                        continue
-                else:
-                    titles = [series.get("title", "")] + [value.get("title", "") for value in series.get("alternateTitles", [])]
-                    if not query or normalize(query) not in {normalize(title) for title in titles}:
-                        continue
-                candidates.append(series)
+        imdb_id = original_first(params, "imdbid", "").strip().casefold()
+        query = original_first(params, "q", "").strip()
+        routed = bool(feed and (feed.get("animeTagId") or feed.get("tvTagId")))
+        candidates = []
+        if query or tvdb_id or imdb_id:
+            try:
+                candidates = find_series(tvdb_id, imdb_id, query)
+            except Exception as error:
+                if routed:
+                    raise
+                print(f"sonarr lookup failed: {type(error).__name__}")
+        if routed and (query or tvdb_id or imdb_id):
             # Tag-based routing never changes series type or absolute numbering.
             def allowed_series(series):
                 tags = series.get("tags", [])
@@ -539,16 +764,27 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
             if not candidates or not all(allowed_series(series) for series in candidates):
                 self.write_xml(module.feed_xml([], self.absolute_url()))
                 return
-        if tvdb_id:
-            try:
-                for series in original_fetch_sonarr_series():
-                    if str(series.get("tvdbId") or "").strip() == tvdb_id:
-                        series_year = int(series.get("year") or 0) or None
-                        break
-            except Exception:
-                print("sonarr year lookup failed")
+        series_year: Optional[int] = None
+        season_titles = set()
+        if candidates:
+            series = candidates[0]
+            series_year = int(series.get("year") or 0) or None
+            requested_season = original_parse_season(season)
+            for alternate in series.get("alternateTitles") or []:
+                numbers = (alternate.get("sceneSeasonNumber"), alternate.get("seasonNumber"))
+                number = next((value for value in numbers if value not in (None, -1)), None)
+                if number is not None and number == requested_season:
+                    season_titles.add(title_key(alternate.get("title")))
+            season_titles.discard(title_key(series.get("title")))
+            # Search with the library's spelling, because Sonarr removes punctuation.
+            spelling = next((title for title in series_titles(series) if query and title_key(title) == title_key(query)), None)
+            if spelling:
+                params = {**params, "q": [spelling]}
         queries = original_query_bases(params, season)
-        releases = collect(queries, season, episode, series_year)
+        releases = collect(queries, season, episode, series_year, season_titles)
+        offset, limit = (int(value) if value.isdigit() else default for value, default in (
+            (original_first(params, "offset", ""), 0), (original_first(params, "limit", ""), 100)))
+        releases = releases[offset:offset + min(limit or 100, 100)]
         payload = module.feed_xml(releases, self.absolute_url())
         if feed:
             root = ET.fromstring(payload)

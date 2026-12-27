@@ -16,11 +16,13 @@ It also broadens searches so an S03 query can find Season 03 listings.
 
 from __future__ import annotations
 
+import hmac
 import html
 import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -78,7 +80,20 @@ ET.register_namespace("torznab", TORZNAB_NS)
 ET.register_namespace("atom", "http://www.w3.org/2005/Atom")
 
 _CACHE: Dict[str, Tuple[float, List["Release"]]] = {}
+_CACHE_LOCK = threading.Lock()
+MAX_CACHED_SEARCHES = 500
 _SONARR_SERIES_CACHE: Dict[str, Tuple[float, List[dict]]] = {}
+
+
+def remember(cache_key: str, releases: List["Release"]) -> None:
+    """Cache a search, dropping expired entries and the oldest ones over the limit."""
+    now = time.time()
+    with _CACHE_LOCK:
+        for key in [key for key, value in _CACHE.items() if now - value[0] >= CACHE_TTL_SECONDS]:
+            del _CACHE[key]
+        while len(_CACHE) >= MAX_CACHED_SEARCHES:
+            del _CACHE[next(iter(_CACHE))]
+        _CACHE[cache_key] = (now, releases)
 
 
 @dataclass(frozen=True)
@@ -494,7 +509,7 @@ def fetch_torznab(query: str, indexer_id: str, season: Optional[str] = None, epi
         raise ValueError("Upstream Torznab request failed")
     releases = [parse_torznab_item(item, source) for item in root.findall("./channel/item")]
     releases = [release for release in releases if release is not None]
-    _CACHE[cache_key] = (now, releases)
+    remember(cache_key, releases)
     return releases
 
 
@@ -571,7 +586,7 @@ def fetch_nyaa(query: str) -> List[Release]:
     root = ET.fromstring(payload)
     releases = [parse_item(item) for item in root.findall("./channel/item")]
     releases = [release for release in releases if release is not None]
-    _CACHE[cache_key] = (now, releases)
+    remember(cache_key, releases)
     return releases
 
 
@@ -762,7 +777,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
 
         supplied = first(params, "apikey", "") or self.headers.get("X-Api-Key", "")
-        return supplied == PROXY_API_KEY
+        return hmac.compare_digest(supplied.encode(), PROXY_API_KEY.encode())
 
     def absolute_url(self) -> str:
         host = self.headers.get("Host", "localhost")
