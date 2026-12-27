@@ -54,6 +54,10 @@ Do not append API Path to URL as well. New feeds always require a key. Generated
 
 <figure><a href="{{ '/assets/screenshots/sonarr-torznab.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/sonarr-torznab.jpg' | relative_url }}" alt="Real Sonarr Torznab editor with synthetic URL and per-feed API Path" /></a><figcaption>Advanced settings can scroll independently of the page. See Routing for tag/category details.</figcaption></figure>
 
+## Remove a Feed
+
+Select the bin icon on the feed's card and confirm. Its URL stops working right away, and its rules are set aside as `feed-rules/<id>.removed.json`. Run **Sync feeds to Sonarr** to disable the matching Sonarr entry; the proxy never deletes Sonarr entries.
+
 ## Declarative and Legacy Feeds
 
 Use the [Compose override]({{ '/assets/examples/compose.feeds.yaml' | relative_url }}) after replacing sample source IDs with your Prowlarr IDs. `PROXY_FEEDS_JSON` makes definitions read-only, not rules. Environment-declared feeds discover at startup unless disabled; they still require an explicit Sonarr sync.

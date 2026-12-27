@@ -456,12 +456,14 @@ Environment variables (defaults apply when omitted):
 | `SONARR_API_KEY` | empty | Sonarr API key. |
 | `SONARR_ANIME_TAG` | empty | Existing Sonarr Anime tag label; enables Standard-numbered anime feed routing. |
 | `SONARR_TV_TAG` | empty | Existing Sonarr TV tag label; restricts TV feeds to tagged shows. |
-| `PROXY_API_KEY` | generated for new feeds | Key for `/feeds/<id>/api`; also protects legacy `/api` when configured through environment or legacy config. UI key edits apply to new feeds only. |
+| `PROXY_API_KEY` | generated for new feeds | Key for `/feeds/<id>/api`; also protects legacy `/api` when configured through environment or legacy config. |
+| `LEGACY_API_REQUIRE_KEY` | `true` on new installations; `false` on upgrades | Require the proxy feed key on legacy `/api` when `PROXY_API_KEY` is not set. Before enabling it on an existing installation, add the key to the legacy entry in Sonarr. |
 | `AUTH_USERNAME` | unset | Manager sign-in username; configure with `AUTH_PASSWORD`. |
 | `AUTH_PASSWORD` | unset | Manager sign-in password; configure with `AUTH_USERNAME`. |
 | `AUTH_COOKIE_SECURE` | `false` | Set `true` when accessing the manager over HTTPS. |
 | `CACHE_TTL_SECONDS` | `300` | Cache duration for indexer and Sonarr responses. |
-| `REQUEST_TIMEOUT_SECONDS` | `20` | Outbound request timeout. |
+| `REQUEST_TIMEOUT_SECONDS` | `20` | Outbound request timeout. Searches cap it at 10 seconds per request. |
+| `SEARCH_TIMEOUT_SECONDS` | `45` | Total time for one search. Results found by then are returned. Keep it below Sonarr's 100-second limit. |
 | `SONARR_CONFIG_PATH` | `/app/sonarr_proxy_config.json` | Optional legacy JSON configuration file path. |
 
 The manager session cookie is HTTP-only, same-site, and expires after 12 hours. Keep login details and API keys in your private `.env` file or enter connections through Settings; do not upload those files to GitHub. The app reads credentials directly from environment variables, not from secret-file variables such as `PROWLARR_API_KEY_FILE`. For backup instructions, see [Saving and backing up your settings](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/installation/#saving-and-backing-up-your-settings).

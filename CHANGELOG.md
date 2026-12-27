@@ -1,0 +1,45 @@
+# Changelog
+
+## Unreleased
+
+### Before you update
+
+- A search now reports an error to Sonarr when every selected source fails. Sonarr may show the proxy as unavailable during an outage, where it used to show an empty search.
+- Upgrades keep the legacy `/api` feed open if it was open before. To protect it, add the proxy feed key to its Sonarr entry, then set `LEGACY_API_REQUIRE_KEY=true`. New installations require the key.
+
+### Fixed: missing results
+
+- Shows with an apostrophe, a leading "The", an ampersand, or an accent in the title were rejected by tag routing because Sonarr simplifies the spelling. Examples are *As a Reincarnated Aristocrat, I'll Use My Appraisal Skill to Rise in the World*, *Frieren: Beyond Journey's End*, and *The Duke of Death and His Maid*.
+- Anime searches required the exact full title. They now leave out words whose spelling varies between releases, such as "I'll" and "Ill".
+- Anime searches through Prowlarr asked for the season twice, which hid releases labelled "Season 1" or "- 01".
+- `01v2`, `S01E01v2`, `S01E01E02`, `- 01.mkv`, and episode numbers above 999 are now recognized. The `v2` label is kept for Sonarr.
+- A resolution after the season, as in `Show - S01 - 1080p`, is no longer read as an episode number.
+- Multi-season packs such as `S01-S03` now appear in searches for every season they contain.
+
+### Fixed: wrong results
+
+- A release that names no season was renamed to whichever season was requested, so a search for S02E01 could return season 1's first episode. Such releases now count as season 1, unless their name matches an alternate title that Sonarr links to the requested season.
+- Single `v2` episodes, multi-episode files, and recap episodes no longer appear as season packs.
+
+### Fixed: reliability and security
+
+- Paging now works. Sonarr no longer receives the same results again on every page.
+- A damaged rules file is backed up before the default rules are used.
+- Syncing recognizes the proxy's own Sonarr entries when Sonarr hides their API key.
+- The manager rejects a save that would overwrite a newer change and loads the latest version.
+- Adding a rule works when the manager is opened over plain HTTP on a local network address.
+- Sign-in pauses for an address after 10 failed attempts within five minutes.
+- Log messages appear right away in the container log.
+
+### Added
+
+- Feeds can be removed in the manager and through MCP (`delete_feed`). The next sync disables their Sonarr entries without deleting them.
+- `SEARCH_TIMEOUT_SECONDS` limits the total time of a search. The default is 45 seconds.
+- `LEGACY_API_REQUIRE_KEY` controls whether the legacy feed needs a key.
+
+### Faster
+
+- The proxy searches the title first and sends narrower queries only when a source returns a full page. Most searches need one request per title and source, where they used to need up to 12.
+- Sources and titles are searched in parallel, with at most two requests at a time per source.
+- Rules are loaded once per search instead of several times per release.
+- Expired searches are removed from memory, and the cache is limited to 500 searches.

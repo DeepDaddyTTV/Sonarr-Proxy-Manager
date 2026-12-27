@@ -14,7 +14,7 @@ GET /feeds/nyaa-anime/api?t=tvsearch&q=Moonrise&season=1&cat=5070&apikey=YOUR_PR
 GET /feeds/lime-tv/api?t=tvsearch&q=Example%20Show&season=1&ep=2&cat=5040&apikey=YOUR_PROXY_API_KEY
 ```
 
-Omit `ep` for season searches. New feeds require a key; `X-Api-Key` is also accepted. Sonarr can supply TVDB/IMDb identifiers. Tag routing requires a resolvable series that meets the policy.
+Omit `ep` for season searches. `offset` and `limit` (at most 100) page through longer results. New feeds require a key; `X-Api-Key` is also accepted. Sonarr can supply TVDB/IMDb identifiers. Tag routing requires a resolvable series that meets the policy.
 
 ## Legacy Requests and XML
 
@@ -23,7 +23,7 @@ The examples below describe legacy `/api` and abbreviated Anime output. Anime vi
 {% capture project_readme %}{% include_relative README.md %}{% endcapture %}
 {{ project_readme | split: "## Torznab Requests and XML Examples" | last | split: "## AI / MCP Integration" | first }}
 
-Manager configuration responses include an `ETag` revision. A client can send that value as `If-Match` on a PUT to rules, feeds, or settings; a stale revision returns HTTP `409` without saving. The [MCP client]({{ '/mcp/' | relative_url }}) requires revisions for rule/feed edits. Existing browser clients remain compatible without this optional header.
+Manager configuration responses include an `ETag` revision. A client can send that value as `If-Match` on a PUT to rules, feeds, or settings; a stale revision returns HTTP `409` without saving. The [MCP client]({{ '/mcp/' | relative_url }}) requires revisions for rule/feed edits. The browser manager sends it too, and loads the latest version when a save is rejected. The header is optional for other clients.
 
 ## Build and Test
 

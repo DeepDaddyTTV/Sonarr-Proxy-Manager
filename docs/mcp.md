@@ -101,7 +101,7 @@ Use `-i`, **not** `-it` or `-d`: the AI client exchanges messages over stdin/std
 
 ## 4. Allow Changes When Ready
 
-Change `MCP_ALLOW_WRITES=true` in your private `mcp.env` and restart the MCP connection. All thirteen tools will then be available. This switch applies to the MCP only; it does not disable editing in the browser UI.
+Change `MCP_ALLOW_WRITES=true` in your private `mcp.env` and restart the MCP connection. All fourteen tools will then be available. This switch applies to the MCP only; it does not disable editing in the browser UI.
 
 Keep your AI client's approval prompts enabled. The server marks write/destructive tools, but the client controls human approval. A `confirm=true` argument is an additional guard for deleting a rule, replacing a full profile, clearing a key, or syncing Sonarr; it is **not** a substitute for the client actually asking you first.
 
@@ -114,6 +114,8 @@ The assistant should read `get_overview`, use the real feed/source IDs it return
 Built-ins remain locked by default. To edit one, the assistant must use `set_rule_lock` first, then edit it using the **new** revision, and optionally lock it again. A complete-profile import also respects existing locks.
 
 Creating or editing a feed does **not** automatically change Sonarr. Review the saved feeds, then explicitly approve `sync_feeds_to_sonarr` if you want their Sonarr entries added/updated. The proxy preserves unrelated Prowlarr-managed entries.
+
+`delete_feed` removes one feed and needs `confirm=true`. The next approved sync disables its Sonarr entry without deleting it.
 
 ## Change Connections Without Sharing Secrets in Chat
 
