@@ -28,6 +28,10 @@ RULES_PATH = Path(os.environ.get("RULES_PATH", "/data/custom-rules.json"))
 INTEGRATIONS = None
 LEGACY_SOURCES = proxy.configured_indexers
 RULES_LOCK = threading.RLock()
+LOGIN_LOCK = threading.Lock()
+LOGIN_FAILURES: dict[str, list[float]] = {}
+LOGIN_MAX_FAILURES = 10
+LOGIN_WINDOW_SECONDS = 5 * 60
 AUTH_USERNAME = os.environ.get("AUTH_USERNAME")
 AUTH_PASSWORD = os.environ.get("AUTH_PASSWORD")
 if (AUTH_USERNAME is None) != (AUTH_PASSWORD is None) or (
@@ -206,11 +210,27 @@ def normalize_rules_config(payload: object, *, strict: bool = False) -> dict:
 
 def read_rules_config() -> dict:
     try:
-        data = json.loads(RULES_PATH.read_text(encoding="utf-8"))
-        return normalize_rules_config(data)
+        raw = RULES_PATH.read_bytes()
     except FileNotFoundError:
         return normalize_rules_config({})
-    except (OSError, json.JSONDecodeError):
+    except OSError as error:
+        print(f"Could not read the rules file ({type(error).__name__}); using default rules.")
+        return normalize_rules_config({})
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, (dict, list)):
+            raise ValueError("Rules must be an object")
+        return normalize_rules_config(data)
+    except ValueError:
+        # The next save replaces this file, so keep the damaged copy for recovery.
+        backup = RULES_PATH.with_name(f"{RULES_PATH.name}.damaged-{hashlib.sha256(raw).hexdigest()[:8]}")
+        try:
+            if not backup.exists():
+                backup.write_bytes(raw)
+                backup.chmod(0o600)
+            print(f"The rules file is damaged; using default rules. The original was kept as {backup.name}.")
+        except OSError:
+            print("The rules file is damaged and could not be backed up; using default rules.")
         return normalize_rules_config({})
 
 
@@ -229,7 +249,10 @@ def read_feed_rules(feed_id: str) -> dict:
     if feed is None:
         raise ValueError("Feed not found")
     try:
-        return normalize_rules_config(json.loads(feed_rule_path(feed_id).read_text(encoding="utf-8")))
+        try:
+            return normalize_rules_config(json.loads(feed_rule_path(feed_id).read_text(encoding="utf-8")))
+        except ValueError:
+            raise ValueError(f"The rule profile for {feed_id} is damaged. Restore or delete feed-rules/{feed_id}.json.") from None
     except FileNotFoundError:
         if feed["mode"] == "anime":
             config = copy.deepcopy(RULES_CONFIG)
@@ -240,6 +263,26 @@ def read_feed_rules(feed_id: str) -> dict:
         for settings in config["defaults"].values():
             settings["locked"] = True
         return config
+
+
+def archive_removed_feed_rules(feed_ids: set) -> None:
+    """Set aside a removed feed's rules so that a new feed with its id starts clean."""
+    for feed_id in feed_ids:
+        path = feed_rule_path(feed_id)
+        if path.exists():
+            path.replace(path.with_name(f"{feed_id}.removed.json"))
+
+
+def login_retry_after(address: str) -> int:
+    """Return how many seconds an address must wait, or 0 when it may try to sign in."""
+    now = time.monotonic()
+    with LOGIN_LOCK:
+        for known in list(LOGIN_FAILURES):
+            LOGIN_FAILURES[known] = [value for value in LOGIN_FAILURES[known] if now - value < LOGIN_WINDOW_SECONDS]
+            if not LOGIN_FAILURES[known]:
+                del LOGIN_FAILURES[known]
+        failures = LOGIN_FAILURES.get(address, [])
+        return int(LOGIN_WINDOW_SECONDS - (now - failures[0])) + 1 if len(failures) >= LOGIN_MAX_FAILURES else 0
 
 
 def apply_connection_settings() -> None:
@@ -372,7 +415,8 @@ def install_manager_routes() -> None:
     if INTEGRATIONS is None:
         INTEGRATIONS = IntegrationStore(Path(os.environ.get("INTEGRATIONS_PATH", str(RULES_PATH.parent / "integrations.json"))), LEGACY_SOURCES,
                                         {"sonarr": {"url": proxy.SONARR_URL, "apiKey": proxy.SONARR_API_KEY},
-                                         "proxy": {"apiKey": proxy.PROXY_API_KEY}})
+                                         "proxy": {"apiKey": proxy.PROXY_API_KEY}},
+                                        existing_installation=RULES_PATH.exists())
     proxy.configured_indexers = INTEGRATIONS.sources
     apply_connection_settings()
     connections = INTEGRATIONS.effective()["connections"]
@@ -386,10 +430,17 @@ def install_manager_routes() -> None:
         target = feed_rule_path(feed["id"])
         if not target.exists():
             atomic_json(target, read_feed_rules(feed["id"]))
+    if not proxy.PROXY_API_KEY and not INTEGRATIONS.legacy_key():
+        print("The legacy /api feed does not require a key. Set LEGACY_API_REQUIRE_KEY=true to protect it with the proxy feed key.")
     install(proxy, lambda: RULES_CONFIG, feeds_provider=INTEGRATIONS.feeds,
             feed_rules_provider=read_feed_rules, legacy_sources_provider=LEGACY_SOURCES,
             feed_key_provider=lambda: INTEGRATIONS.effective()["connections"]["proxy"]["apiKey"])
     proxy_get = proxy.Handler.do_GET
+
+    def authorized(self: object, params: dict) -> bool:
+        key = proxy.PROXY_API_KEY or INTEGRATIONS.legacy_key()
+        supplied = proxy.first(params, "apikey", "") or self.headers.get("X-Api-Key", "")
+        return not key or hmac.compare_digest(supplied.encode("utf-8"), key.encode("utf-8"))
 
     def do_get(self: object) -> None:
         path = urlparse(self.path).path
@@ -470,7 +521,9 @@ def install_manager_routes() -> None:
                 config = INTEGRATIONS.save_settings(payload, expected_revision=self.headers.get("If-Match"))
                 apply_connection_settings()
             elif path == "/manager/api/feeds":
+                previous_ids = {feed["id"] for feed in INTEGRATIONS.effective()["feeds"]}
                 config = INTEGRATIONS.save_feeds(payload, expected_revision=self.headers.get("If-Match"))
+                archive_removed_feed_rules(previous_ids - {feed["id"] for feed in config})
                 for feed in INTEGRATIONS.feeds():
                     target = feed_rule_path(feed["id"])
                     if not target.exists():
@@ -518,6 +571,11 @@ def install_manager_routes() -> None:
             if not AUTH_ENABLED:
                 write_json(self, HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Set AUTH_USERNAME and AUTH_PASSWORD to enable the manager."})
                 return
+            address = self.client_address[0]
+            retry_after = login_retry_after(address)
+            if retry_after:
+                write_json(self, HTTPStatus.TOO_MANY_REQUESTS, {"error": f"Too many failed sign-ins. Try again in {-(-retry_after // 60)} minutes."})
+                return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 if length < 0 or length > 4096:
@@ -535,8 +593,12 @@ def install_manager_routes() -> None:
             valid_username = hmac.compare_digest(username.encode("utf-8"), AUTH_USERNAME.encode("utf-8"))
             valid_password = hmac.compare_digest(password.encode("utf-8"), AUTH_PASSWORD.encode("utf-8"))
             if not (valid_username and valid_password):
+                with LOGIN_LOCK:
+                    LOGIN_FAILURES.setdefault(address, []).append(time.monotonic())
                 write_json(self, HTTPStatus.UNAUTHORIZED, {"error": "Invalid username or password."})
                 return
+            with LOGIN_LOCK:
+                LOGIN_FAILURES.pop(address, None)
             write_empty(self, HTTPStatus.NO_CONTENT, session_cookie())
             return
         if path == "/manager/api/logout":
@@ -544,6 +606,7 @@ def install_manager_routes() -> None:
             return
         self.send_error(HTTPStatus.NOT_FOUND)
 
+    proxy.Handler.authorized = authorized
     proxy.Handler.do_GET = do_get
     proxy.Handler.do_PUT = do_put
     proxy.Handler.do_POST = do_post

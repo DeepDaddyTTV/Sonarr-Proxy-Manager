@@ -114,8 +114,63 @@ class ManagerAuthTests(unittest.TestCase):
         self.assertEqual(headers["Content-Type"], "image/png")
         self.assertTrue(icon_data.startswith(b"\x89PNG"))
 
-        status, _, _ = self.request("GET", "/api?t=caps")
-        self.assertEqual(status, 200)
+    def login(self) -> str:
+        status, headers, _ = self.request("POST", "/manager/api/login", {"username": "test-user", "password": "test-password"})
+        self.assertEqual(status, 204)
+        return headers["Set-Cookie"].split(";", 1)[0]
+
+    def test_legacy_feed_requires_the_proxy_key_on_new_installations(self) -> None:
+        key = manager_server.INTEGRATIONS.effective()["connections"]["proxy"]["apiKey"]
+        self.assertEqual(self.request("GET", "/api?t=caps")[0], 401)
+        self.assertEqual(self.request("GET", f"/api?t=caps&apikey={key}")[0], 200)
+        with patch.dict(manager_server.os.environ, {"LEGACY_API_REQUIRE_KEY": "false"}):
+            self.assertEqual(self.request("GET", "/api?t=caps")[0], 200)
+
+    def test_existing_installations_keep_an_open_legacy_feed_until_opted_in(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            store = manager_server.IntegrationStore(Path(folder) / "integrations.json", lambda: [], existing_installation=True)
+            self.assertEqual(store.legacy_key(), "")
+            reloaded = manager_server.IntegrationStore(store.path, lambda: [])
+            self.assertEqual(reloaded.legacy_key(), "")
+            with patch.dict(manager_server.os.environ, {"LEGACY_API_REQUIRE_KEY": "true"}):
+                self.assertEqual(reloaded.legacy_key(), reloaded.effective()["connections"]["proxy"]["apiKey"])
+
+    def test_damaged_rules_are_backed_up_before_defaults_are_used(self) -> None:
+        for damaged in (b'{"customRules": [{"id": "x"', b"\xff\xfe", b'"text"'):
+            with self.subTest(damaged=damaged), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "rules.json"
+                path.write_bytes(damaged)
+                with patch.object(manager_server, "RULES_PATH", path):
+                    self.assertEqual(manager_server.read_rules_config()["customRules"], [])
+                    manager_server.read_rules_config()
+                    manager_server.write_rules_config(manager_server.normalize_rules_config({}))
+                backups = list(Path(folder).glob("rules.json.damaged-*"))
+                self.assertEqual([backup.read_bytes() for backup in backups], [damaged])
+
+    def test_repeated_failed_sign_ins_are_paused(self) -> None:
+        with patch.object(manager_server, "LOGIN_FAILURES", {}), patch.object(manager_server, "LOGIN_MAX_FAILURES", 3):
+            wrong = {"username": "test-user", "password": "wrong"}
+            right = {"username": "test-user", "password": "test-password"}
+            self.assertEqual([self.request("POST", "/manager/api/login", wrong)[0] for _ in range(4)], [401, 401, 401, 429])
+            self.assertEqual(self.request("POST", "/manager/api/login", right)[0], 429)
+            for failures in manager_server.LOGIN_FAILURES.values():
+                failures[:] = [value - manager_server.LOGIN_WINDOW_SECONDS for value in failures]
+            self.assertEqual(self.request("POST", "/manager/api/login", right)[0], 204)
+
+    def test_removed_feed_rules_do_not_return_with_a_reused_id(self) -> None:
+        cookie = self.login()
+        store = manager_server.INTEGRATIONS
+        feed = {"id": "reused", "name": "Reused", "sourceIds": ["nyaa"], "mode": "tv"}
+        with patch.object(store, "data", copy.deepcopy(store.data)):
+            self.assertEqual(self.request("PUT", "/manager/api/feeds", [feed], cookie=cookie)[0], 200)
+            config = json.loads(self.request("GET", "/manager/api/rules?feed=reused", cookie=cookie)[2])
+            config["customRules"] = [{"id": "old", "name": "Old", "match": "Old", "scope": "all", "action": "exclude", "indexer": "all"}]
+            self.assertEqual(self.request("PUT", "/manager/api/rules?feed=reused", config, cookie=cookie)[0], 200)
+            self.assertEqual(self.request("PUT", "/manager/api/feeds", [], cookie=cookie)[0], 200)
+            self.assertTrue(manager_server.feed_rule_path("reused").with_name("reused.removed.json").exists())
+            self.assertEqual(self.request("PUT", "/manager/api/feeds", [feed], cookie=cookie)[0], 200)
+            config = json.loads(self.request("GET", "/manager/api/rules?feed=reused", cookie=cookie)[2])
+            self.assertEqual(config["customRules"], [])
 
     def test_legacy_custom_rules_migrate_with_locked_defaults(self) -> None:
         migrated = manager_server.normalize_rules_config([

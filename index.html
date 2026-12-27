@@ -118,5 +118,12 @@
         <p class="editor-error" id="feedError" role="alert" hidden></p><div class="editor-footer"><button class="button button-secondary" id="cancelFeed" type="button">Cancel</button><button class="button button-primary" id="saveFeed" type="submit">Save feed</button></div>
       </form>
     </dialog>
+    <dialog class="editor-drawer" id="removeFeedDialog" aria-labelledby="removeFeedTitle">
+      <form class="editor-form" id="removeFeedForm">
+        <div class="editor-heading"><div><p class="overline">Virtual Torznab indexer</p><h2 id="removeFeedTitle">Remove feed</h2></div></div>
+        <p class="editor-intro">Remove <strong id="removeFeedName"></strong> and its rule profile? Searches to its URL stop working right away. Its Sonarr entry is disabled, not deleted, at the next sync.</p>
+        <p class="editor-error" id="removeFeedError" role="alert" hidden></p><div class="editor-footer"><button class="button button-secondary" id="cancelRemoveFeed" type="button">Cancel</button><button class="button button-primary" id="confirmRemoveFeed" type="submit">Remove feed</button></div>
+      </form>
+    </dialog>
   </body>
 </html>

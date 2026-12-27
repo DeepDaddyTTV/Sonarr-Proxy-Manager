@@ -37,7 +37,8 @@ def configuration_etag(payload: object) -> str:
 
 
 def check_revision(expected: str | None, current: object) -> None:
-    if expected is not None and expected != configuration_etag(current):
+    # Reverse proxies may mark a revision as weak when they compress a response.
+    if expected is not None and expected.removeprefix("W/") != configuration_etag(current):
         raise ConfigurationConflict("Configuration changed; read it again before saving.")
 
 
@@ -107,12 +108,15 @@ def category_ids(categories: list) -> list[int]:
     return sorted(found)
 
 
+MASKED_KEY = "********"
+
+
 def field_value(indexer: dict, name: str, default=None):
     return next((field.get("value") for field in indexer.get("fields", []) if field.get("name") == name), default)
 
 
 class IntegrationStore:
-    def __init__(self, path: Path, legacy_sources, connection_defaults=None):
+    def __init__(self, path: Path, legacy_sources, connection_defaults=None, *, existing_installation=False):
         self.path = path
         self.legacy_sources = legacy_sources
         self.lock = threading.RLock()
@@ -122,6 +126,8 @@ class IntegrationStore:
             self.data = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             self.data = {}
+            # Installations that predate this setting keep their open legacy feed.
+            self.data["legacyRequiresKey"] = not existing_installation
         if not isinstance(self.data, dict):
             raise RuntimeError("Integration configuration must be a JSON object")
         self.data.setdefault("connections", {})
@@ -158,6 +164,13 @@ class IntegrationStore:
             except (ValueError, json.JSONDecodeError) as error:
                 raise ValueError(f"Invalid PROXY_FEEDS_JSON: {error}") from None
         return result
+
+    def legacy_key(self) -> str:
+        """Return the key that the legacy /api feed requires, or an empty string when it is open."""
+        config = self.effective()
+        setting = os.environ.get("LEGACY_API_REQUIRE_KEY", "").strip().lower()
+        required = setting in {"1", "true", "yes", "on"} if setting else config.get("legacyRequiresKey", False)
+        return config["connections"]["proxy"]["apiKey"] if required else ""
 
     def public_settings(self) -> dict:
         config = self.effective()
@@ -386,6 +399,7 @@ class IntegrationStore:
             if template is None:
                 raise ValueError("Sonarr has no Torznab indexer schema")
             outcome = []
+            notes = []
             namespace = sonarr["url"]
             with self.lock:
                 owned = copy.deepcopy(self.data.get("sonarrMappings", {}).get(namespace, {}))
@@ -400,12 +414,12 @@ class IntegrationStore:
                 else:
                     conflicts = [value for value in existing if value.get("implementation") == "Torznab"
                                  and field_value(value, "baseUrl") == proxy["url"] and field_value(value, "apiPath") == path
-                                 and field_value(value, "apiKey") != proxy["apiKey"]]
+                                 and field_value(value, "apiKey") not in (proxy["apiKey"], MASKED_KEY)]
                     if conflicts:
                         raise ValueError(f"An unowned Sonarr entry already uses feed {feed['id']}; refusing to duplicate or overwrite it")
                     candidates = [value for value in existing if value.get("implementation") == "Torznab"
                                   and field_value(value, "baseUrl") == proxy["url"] and field_value(value, "apiPath") == path
-                                  and field_value(value, "apiKey") == proxy["apiKey"]]
+                                  and field_value(value, "apiKey") in (proxy["apiKey"], MASKED_KEY)]
                     if len(candidates) > 1:
                         raise ValueError(f"Multiple Sonarr entries already use feed {feed['id']}; resolve the duplicate")
                     previous = candidates[0] if candidates else None
@@ -440,4 +454,22 @@ class IntegrationStore:
                     self.data = candidate
                 existing = [value for value in existing if value.get("id") != saved["id"]] + [saved]
                 outcome.append({"feedId": feed["id"], "name": feed["name"], "sonarrId": saved["id"], "action": "updated" if previous else "created"})
-            return {"entries": outcome, "message": "Only this manager's feeds were synchronized. Existing Prowlarr entries were not changed."}
+            for feed_id in sorted(set(owned) - {feed["id"] for feed in config["feeds"]}):
+                entry = next((value for value in existing if value.get("id") == owned[feed_id].get("id")), None)
+                if entry is not None:
+                    if (field_value(entry, "baseUrl") != owned[feed_id].get("baseUrl")
+                            or field_value(entry, "apiPath") != f"/feeds/{feed_id}/api" or entry.get("implementation") != "Torznab"):
+                        notes.append(f"The Sonarr entry for removed feed {feed_id} was changed there, so it was left alone.")
+                    else:
+                        entry = {**entry, "enableRss": False, "enableAutomaticSearch": False, "enableInteractiveSearch": False}
+                        try:
+                            call(f"/api/v3/indexer/{entry['id']}", method="PUT", payload=entry)
+                        except ValueError:
+                            raise ValueError(f"Could not disable the Sonarr entry for removed feed {feed_id}; retry is safe.") from None
+                        outcome.append({"feedId": feed_id, "name": entry.get("name", feed_id), "sonarrId": entry["id"], "action": "disabled"})
+                with self.lock:
+                    candidate = copy.deepcopy(self.data)
+                    candidate.get("sonarrMappings", {}).get(namespace, {}).pop(feed_id, None)
+                    atomic_json(self.path, candidate)
+                    self.data = candidate
+            return {"entries": outcome, "message": " ".join(notes + ["Only this manager's feeds were synchronized. Existing Prowlarr entries were not changed."])}

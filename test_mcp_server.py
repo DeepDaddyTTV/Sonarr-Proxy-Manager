@@ -196,6 +196,16 @@ class MCPTests(unittest.TestCase):
         # Later tests read feed profiles without contacting Sonarr for routing tags.
         manager_server.INTEGRATIONS.save_settings({"connections": {}, "routing": {"animeTag": "", "tvTag": ""}})
 
+    def test_delete_feed_needs_confirmation_and_keeps_other_feeds(self):
+        for feed_id in ("first", "second"):
+            revision = self.call("get_overview")["feedsRevision"]
+            self.call("put_feed", {"feed_id": feed_id, "name": feed_id, "mode": "tv", "source_ids": ["lime"], "expected_revision": revision})
+        overview = self.call("get_overview")
+        with self.assertRaises(AssertionError):
+            self.call("delete_feed", {"feed_id": "first", "expected_revision": overview["feedsRevision"]})
+        remaining = self.call("delete_feed", {"feed_id": "first", "expected_revision": overview["feedsRevision"], "confirm": True})
+        self.assertEqual([feed["id"] for feed in remaining["feeds"]], ["second"])
+
     def test_auth_failure_and_read_only_helpers(self):
         readonly = ManagerClient(self.url, "mcp-test-user", "mcp-test-password")
         with self.assertRaisesRegex(ManagerError, "Writes are disabled"):
@@ -211,7 +221,7 @@ class MCPTests(unittest.TestCase):
         async def run():
             async with Client(create_server(self.client)) as session:
                 tools = (await session.list_tools()).tools
-                self.assertEqual(len(tools), 13)
+                self.assertEqual(len(tools), 14)
                 names = {t.name for t in tools}
                 self.assertTrue({"put_custom_rule", "update_builtin_rule", "set_connection", "put_feed"}.issubset(names))
                 self.assertFalse(any(word in name for name in names for word in ("shell", "file", "deploy", "exec", "radarr")))

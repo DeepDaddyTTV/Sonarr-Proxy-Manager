@@ -84,6 +84,7 @@ class ManagerClient:
                         400: "Manager rejected this configuration. Check rule locks, field values, and environment-managed settings.",
                         401: "Manager authentication failed. Check MCP credentials and HTTP/HTTPS cookie settings.",
                         404: "Profile or manager endpoint not found. Check the feed id and manager version.",
+                        429: "Too many failed sign-ins. Check the MCP credentials and wait a few minutes.",
                         409: "Configuration changed; read it again before saving.",
                         503: "Manager is unavailable or its login is not configured.",
                     }
@@ -272,6 +273,21 @@ def create_server(client=None):
             if previous is None:
                 feeds.append(feed)
             saved, revision = client.request("PUT", "feeds", feeds, revision)
+            return {"feeds": saved, "feedsRevision": revision, "sonarrSynced": False}
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False), structured_output=True)
+    def delete_feed(feed_id: str, expected_revision: str, confirm: bool = False) -> dict[str, Any]:
+        """Remove one feed after human approval. Its Sonarr entry is disabled, not deleted, at the next sync."""
+        if not confirm:
+            raise ManagerError("Confirm removing this feed with the user, then pass confirm=true.")
+        with client.lock:
+            feeds, revision = client.request("GET", "feeds")
+            client.check_revision(expected_revision, revision)
+            fields = ("id", "name", "mode", "sourceIds", "enabled", "tvCategories")
+            remaining = [{k: f[k] for k in fields if k in f} for f in feeds if f["id"] != feed_id]
+            if len(remaining) == len(feeds):
+                raise ManagerError("Feed not found.")
+            saved, revision = client.request("PUT", "feeds", remaining, revision)
             return {"feeds": saved, "feedsRevision": revision, "sonarrSynced": False}
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True), structured_output=True)

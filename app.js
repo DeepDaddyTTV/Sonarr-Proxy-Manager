@@ -20,6 +20,9 @@ let settings = null;
 let currentPage = "rules";
 let integrationBusy = false;
 let editingFeedId = null;
+let removingFeedId = null;
+let rulesRevision = null;
+const revisions = {};
 function rulesEndpoint() { return `/manager/api/rules${byId("ruleProfile").value ? `?feed=${encodeURIComponent(byId("ruleProfile").value)}` : ""}`; }
 const els = Object.fromEntries([
   "defaultRules", "customRules", "defaultSection", "customSection", "emptyState", "noResults",
@@ -253,6 +256,7 @@ async function hydrateRules() {
     const response = await fetch(rulesEndpoint());
     if (response.status === 401 || response.status === 503) { window.location.assign("/manager/login"); return; }
     if (!response.ok) throw new Error("Could not load rules. Reload the page to try again.");
+    rulesRevision = response.headers.get("ETag");
     config = normalizeConfig(await response.json());
     lastSaved = structuredClone(config);
     writeStorage(STORAGE_KEY, JSON.stringify(config));
@@ -276,11 +280,16 @@ async function saveChanges(change) {
   render();
   try {
     const response = await fetch(rulesEndpoint(), {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(candidate),
+      method: "PUT", headers: { "Content-Type": "application/json", ...(rulesRevision ? { "If-Match": rulesRevision } : {}) }, body: JSON.stringify(candidate),
     });
     if (response.status === 401 || response.status === 503) { window.location.assign("/manager/login"); return false; }
     const payload = await response.json().catch(() => ({}));
+    if (response.status === 409) {
+      await hydrateRules();
+      throw new Error("These rules were changed somewhere else. The latest version is loaded; make your change again.");
+    }
     if (!response.ok) throw new Error(payload.error || "Could not save changes. Please try again.");
+    rulesRevision = response.headers.get("ETag");
     config = normalizeConfig(payload);
     lastSaved = structuredClone(config);
     writeStorage(STORAGE_KEY, JSON.stringify(config));
@@ -298,6 +307,8 @@ async function saveChanges(change) {
   }
 }
 
+// crypto.randomUUID is missing on plain HTTP addresses other than localhost.
+function newRuleId() { return [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, "0")).join(""); }
 function findRule(kind, id, source = config) { return kind === "default" ? source.defaults[id] : source.customRules.find(rule => rule.id === id); }
 function scopeLabel(scope) { return ({ all: "Episodes and seasons", episodes: "Episode searches", seasons: "Season searches" })[scope] || "Episodes and seasons"; }
 function actionLabel(action) { return ({ exclude: "Exclude", prefer: "Prefer", rewrite: "Rewrite", annotate: "Annotate" })[action] || action; }
@@ -474,7 +485,7 @@ els.ruleForm.addEventListener("submit", async event => {
     return;
   }
   const updates = kind === "default" ? { name, description: els.ruleDescription.value.trim() } : { name, match, scope: els.ruleScope.value, indexer: els.ruleIndexer.value, action: els.ruleAction.value, value };
-  const savedId = id || crypto.randomUUID();
+  const savedId = id || newRuleId();
   const saved = await saveChanges(candidate => {
     if (id) Object.assign(findRule(kind, id, candidate), updates);
     else candidate.customRules.unshift({ id: savedId, ...updates, enabled: true, locked: false });
@@ -510,7 +521,7 @@ hydrateIntegrations();
 
 async function managerRequest(path, method = "GET", payload) {
   const response = await fetch(`/manager/api/${path}`, {
-    method, headers: { "Content-Type": "application/json" },
+    method, headers: { "Content-Type": "application/json", ...(method === "PUT" && revisions[path] ? { "If-Match": revisions[path] } : {}) },
     ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
   });
   if (response.status === 401 || response.status === 503) {
@@ -518,6 +529,11 @@ async function managerRequest(path, method = "GET", payload) {
     throw new Error("Sign in to continue.");
   }
   const result = await response.json().catch(() => ({}));
+  if (response.status === 409) {
+    await hydrateIntegrations();
+    throw new Error("This was changed somewhere else. The latest version is loaded; review it and save again.");
+  }
+  if (response.ok && ["settings", "feeds"].includes(path)) revisions[path] = response.headers.get("ETag");
   if (!response.ok) throw new Error(result.error || "The operation could not be completed.");
   return result;
 }
@@ -570,10 +586,10 @@ function renderIntegrations() {
     <p>${feed.enabled ? "Interactive and automatic searches enabled" : "Disabled; sync to disable in Sonarr"}</p>
     <code>${escapeHtml(feed.url || "Set proxy base URL in Settings")}${escapeHtml(feed.apiPath)}</code>
     ${feed.unavailableSources?.length ? `<p class="source-warning">Unavailable sources: ${feed.unavailableSources.map(escapeHtml).join(", ")}. Rediscover Prowlarr.</p>` : ""}
-    <div class="panel-actions"><button class="button button-secondary" type="button" data-feed-action="rules">Edit rules</button><button class="button button-secondary" type="button" data-feed-action="edit" ${settings?.feedsManaged ? "disabled" : ""}>Edit feed</button></div>
+    <div class="panel-actions"><button class="button button-secondary" type="button" data-feed-action="rules">Edit rules</button><button class="button button-secondary" type="button" data-feed-action="edit" ${settings?.feedsManaged ? "disabled" : ""}>Edit feed</button><button class="icon-button" type="button" data-feed-action="remove" aria-label="Remove ${escapeHtml(feed.name)}" title="Remove feed" ${settings?.feedsManaged ? "disabled" : ""}>${icon("delete")}</button></div>
   </article>`).join("");
   byId("addFeed").disabled = settings?.feedsManaged || integrationBusy;
-  byId("syncSonarr").disabled = !feeds.length || integrationBusy;
+  byId("syncSonarr").disabled = integrationBusy;
 }
 
 async function hydrateIntegrations() {
@@ -596,11 +612,12 @@ async function runIntegration(button, operation) {
   catch (error) {
     integrationMessage(error.message, true);
     if (byId("feedDialog").open) { byId("feedError").textContent = error.message; byId("feedError").hidden = false; }
+    if (byId("removeFeedDialog").open) { byId("removeFeedError").textContent = error.message; byId("removeFeedError").hidden = false; }
   } finally {
     integrationBusy = false;
     button.disabled = false;
     byId("addFeed").disabled = settings?.feedsManaged;
-    byId("syncSonarr").disabled = !feeds.length;
+    byId("syncSonarr").disabled = false;
   }
 }
 
@@ -624,6 +641,7 @@ byId("settingsForm").addEventListener("submit", event => {
     sources = await managerRequest("sources");
     indexerCatalog = sources;
     setIndexerOptions();
+    feeds = await managerRequest("feeds");
     renderIntegrations();
     integrationMessage("Connections saved. Saved API keys remain hidden.");
   });
@@ -664,12 +682,34 @@ function openFeedEditor(id = null) {
   byId("feedDialog").showModal();
   byId("feedName").focus();
 }
+function openFeedRemoval(id) {
+  const feed = feeds.find(value => value.id === id);
+  if (!feed || integrationBusy || settings?.feedsManaged) return;
+  removingFeedId = id;
+  byId("removeFeedName").textContent = feed.name;
+  byId("removeFeedError").hidden = true;
+  byId("removeFeedDialog").showModal();
+}
+byId("cancelRemoveFeed").addEventListener("click", () => { if (!integrationBusy) byId("removeFeedDialog").close(); });
+byId("removeFeedDialog").addEventListener("cancel", event => { if (integrationBusy) event.preventDefault(); });
+byId("removeFeedForm").addEventListener("submit", event => {
+  event.preventDefault();
+  runIntegration(byId("confirmRemoveFeed"), async () => {
+    const profileRemoved = byId("ruleProfile").value === removingFeedId;
+    feeds = await managerRequest("feeds", "PUT", feeds.filter(feed => feed.id !== removingFeedId));
+    renderIntegrations();
+    byId("removeFeedDialog").close();
+    integrationMessage("Feed removed. Sync feeds to Sonarr to disable its entry there.");
+    if (profileRemoved) await hydrateRules();
+  });
+});
 byId("addFeed").addEventListener("click", () => openFeedEditor());
 byId("feedList").addEventListener("click", event => {
   const button = event.target.closest("[data-feed-action]");
   const id = button?.closest("[data-feed-id]")?.dataset.feedId;
   if (!id || button.disabled) return;
   if (button.dataset.feedAction === "edit") openFeedEditor(id);
+  else if (button.dataset.feedAction === "remove") openFeedRemoval(id);
   else if (!isSaving) {
     byId("ruleProfile").value = id;
     currentView = "all";
