@@ -520,6 +520,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
         episode: Optional[str],
         series_year: Optional[int],
         season_titles: Iterable[str] = (),
+        latest: bool = False,
     ) -> List[object]:
         requested_season = original_parse_season(season)
         requested_episode = int(episode) if episode and episode.isdigit() else None
@@ -557,8 +558,15 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
 
         sources = [source for source in sources
                    if not (is_nyaa(source) and params and "5070" not in params.get("cat", []))]
+        # Trackers list their newest releases for an empty search, which is quicker
+        # than looking for "batch" and "complete". Nyaa's newest page has few packs.
+        for source in sources if latest else ():
+            if not is_nyaa(source):
+                plan(first_requests, source, "", "", structured=False)
         for query in queries:
             for source in sources:
+                if latest and not is_nyaa(source):
+                    continue
                 broad = is_nyaa(source) or not feed or (anime_request and expand)
                 if not is_nyaa(source) and not (anime_request and expand):
                     for term in structured_terms(query):
@@ -640,7 +648,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
                             continue
                         if parsed.season is not None and not parsed.covers_season(requested_season):
                             continue
-                    elif not is_episode_search and not is_season_search and parsed.kind not in ("pack", "unknown"):
+                    elif not is_episode_search and not is_season_search and rest[0] and parsed.kind not in ("pack", "unknown"):
                         continue
 
                     normalized_title = rewrite_title(
@@ -843,7 +851,8 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
             if spelling:
                 params = {**params, "q": [spelling]}
         queries = original_query_bases(params, season, candidates)
-        releases = collect(queries, season, episode, series_year, season_titles)
+        releases = collect(queries, season, episode, series_year, season_titles,
+                           latest=not (query or tvdb_id or imdb_id))
         offset, limit = (int(value) if value.isdigit() else default for value, default in (
             (original_first(params, "offset", ""), 0), (original_first(params, "limit", ""), 100)))
         releases = releases[offset:offset + min(limit or 100, 100)]

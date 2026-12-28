@@ -284,6 +284,15 @@ class FeedHTTPTests(unittest.TestCase):
         response.read()
         client.close()
 
+    def test_request_without_a_title_lists_the_newest_releases(self):
+        for feed_id, category in (("tv", "5040"), ("anime", "5070")):
+            with self.subTest(feed=feed_id):
+                self.calls.clear()
+                status, body = self.request(feed_id, f"t=tvsearch&cat={category}&extended=1&offset=0&limit=100")
+                self.assertEqual(status, 200)
+                self.assertEqual([(call[1], call[3]) for call in self.calls], [("", None)])
+                self.assertTrue(any("S01E02" in title for title in self.titles(body)))
+
     def test_prowlarr_anime_retains_full_query_expansion(self):
         self.calls.clear()
         with patch.dict(self.rules["anime"]["defaults"], {"query-expansion": {"enabled": True}}):
