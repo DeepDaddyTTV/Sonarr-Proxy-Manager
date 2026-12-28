@@ -30,7 +30,7 @@ environment:
 
 The Anime feed gets `5070` in **regular Categories and Anime Categories**, allowing Standard requests to reach it. The TV feed uses specific TV subcategories and no Anime Categories. The proxy also checks the requested series before calling upstreams, resolving identifiers or an exact normalized main/alternate title. Unknown or ambiguous classifications fail closed.
 
-With only an Anime tag configured, TV feeds accept known non-Anime-tagged shows. A configured TV tag must match. Category-only requests without series identity are allowed for Sonarr's save-time validation; RSS stays disabled. Metadata can be cached for five minutes.
+With only an Anime tag configured, TV feeds accept known non-Anime-tagged shows. A configured TV tag must match. Category-only requests without series identity are allowed for Sonarr's save-time validation; RSS stays disabled. Tag and series metadata can be cached for five minutes. An older copy of the library is refreshed before a search is turned away because of it.
 
 ## Series Type Routing
 

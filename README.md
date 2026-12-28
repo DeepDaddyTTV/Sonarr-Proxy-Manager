@@ -188,7 +188,7 @@ Add the proxy once as a custom Torznab indexer in Sonarr. Upstream indexers are 
 1. Open **Settings → Indexers → Add (+) → Torrent → Torznab → Custom**.
 2. Set the name to `Sonarr Proxy Manager`.
 3. Set **URL** (the base URL) to `http://sonarr-proxy-manager:8787` and **API Path** to `/api`. Use a host and port reachable from Sonarr if it is not on the shared Docker network. Do not put `/api` in both fields.
-4. Leave **API Key** empty unless `PROXY_API_KEY` is set; if it is set, enter that exact value.
+4. Enter the proxy feed key in **API Key**. New installations require it: set a known key in **Settings / Feed API key** or `PROXY_API_KEY`, and use that value here. Leave it empty only on an upgraded installation whose `/api` feed is still open.
 5. Enable **Interactive Search**. Enable **Automatic Search** if you want Sonarr's targeted searches to use the proxy. Leave **RSS** disabled for the intended interactive episode/season workflow; this proxy is not a weekly episode feed.
 6. Select the TV categories you need. For anime, include **Anime (5070)** in **Anime Categories** if Sonarr shows that separate field. Sonarr can populate the available categories after the first successful **Test**.
 7. Use **Test**, then **Save**. Make sure Sonarr already has a torrent download client configured; Sonarr and that client handle the download.
@@ -203,11 +203,11 @@ Add the proxy once as a custom Torznab indexer in Sonarr. Upstream indexers are 
 | Name | `Sonarr Proxy Manager` |
 | URL (base) | `http://sonarr-proxy-manager:8787` |
 | API Path | `/api` |
-| API key | Leave blank unless `PROXY_API_KEY` is set; otherwise enter that value. |
+| API key | The proxy feed key. Blank only on an upgraded installation whose `/api` feed is still open. |
 | Search options | Interactive Search on; Automatic Search optional; RSS off for this use case. |
 | Categories | Select needed TV categories; include Anime (`5070`) in Anime Categories for anime series when that field is shown. |
 
-The proxy advertises standard TV categories as well as Anime. Nyaa remains restricted to its configured category (`1_2` by default); other upstreams can use their own Torznab category IDs in `UPSTREAM_INDEXERS_JSON`. Sonarr and the proxy must share `sonarr-net` for the container hostname above to resolve; `localhost` inside Sonarr points back to the Sonarr container, not this proxy. Manager login credentials and `PROXY_API_KEY` are separate: the former protects the browser UI, while the latter optionally protects Torznab requests. See the [Sonarr indexer settings guide](https://wiki.servarr.com/sonarr/settings#indexers) for the current field names and controls.
+The proxy advertises standard TV categories as well as Anime. Nyaa remains restricted to its configured category (`1_2` by default); other upstreams can use their own Torznab category IDs in `UPSTREAM_INDEXERS_JSON`. Sonarr and the proxy must share `sonarr-net` for the container hostname above to resolve; `localhost` inside Sonarr points back to the Sonarr container, not this proxy. Manager login credentials and `PROXY_API_KEY` are separate: the former protects the browser UI, while the latter protects Torznab requests. See the [Sonarr indexer settings guide](https://wiki.servarr.com/sonarr/settings#indexers) for the current field names and controls.
 
 ### Add More Indexers
 
@@ -258,11 +258,11 @@ These eight built-ins start locked. They are enabled by default for the legacy/a
 | Rule | Default behavior |
 | --- | --- |
 | Strip release years | Removes bracketed years before classification so a year such as `[2024]` is not mistaken for an episode number. |
-| Normalize season packs | Recognizes `Season 1`, `S01`, and ordinal season forms, then rewrites accepted season titles to Sonarr-safe `Sxx` form. |
-| Episode scans stay episodic | For a request with both `season` and `ep`, keeps only the exact matching `SxxExx`; season packs and episode ranges are excluded. |
+| Normalize season packs | Recognizes `Season 1`, `S01`, and ordinal season forms, then rewrites accepted titles to Sonarr-safe `Sxx` or `SxxExx` form. Packs of several seasons, such as `S01-S03`, keep their title. |
+| Episode scans stay episodic | For a request with both `season` and `ep`, keeps only the exact matching `SxxExx`; season packs, multi-episode files, and episode ranges are excluded. A title without a season counts as season 1. |
 | Season scans stay seasonal | For a request with `season` but no `ep`, excludes single episodes and partial ranges while keeping matching season packs. |
-| Anchor the series match | Requires meaningful query words to match the release title, reducing accidental substring matches for a different series. |
-| Expand release queries | Tries padded, unpadded, ordinal, and year-aware season/episode query forms to find more release groups. |
+| Anchor the series match | Requires the first three meaningful title words to appear together and in order, so a different series that shares the same words is left out. |
+| Expand release queries | Searches the title alone first. If a source returns a full page, it also tries padded, unpadded, ordinal, and year-aware season/episode forms. |
 | Provide torrent links | Uses each upstream's download URL in the Torznab `link` and `enclosure`. |
 | Annotate Dual Audio | Adds Japanese and English to Dual Audio titles and emits Torznab `language` attributes with those names. |
 
@@ -374,7 +374,7 @@ Example season search for season 1 (omit `ep`):
 GET /api?t=tvsearch&q=Moonrise&season=1
 ```
 
-If `PROXY_API_KEY` is configured, append `&apikey=YOUR_PROXY_API_KEY`. Sonarr also supplies TVDB/IMDb identifiers when available. The proxy advertises `q`, `season`, `ep`, `tvdbid`, and `imdbid` in its Torznab capabilities.
+Append `&apikey=YOUR_PROXY_API_KEY` when the feed requires a key, as it does on new installations. Sonarr also supplies TVDB/IMDb identifiers when available. The proxy advertises `q`, `season`, `ep`, `tvdbid`, and `imdbid` in its Torznab capabilities.
 
 The following abbreviated feed item illustrates an accepted Nyaa episode result after title normalization and Dual Audio annotation. Values such as the Nyaa ID, hash, size, and date are illustrative:
 
@@ -461,7 +461,7 @@ Environment variables (defaults apply when omitted):
 | `AUTH_USERNAME` | unset | Manager sign-in username; configure with `AUTH_PASSWORD`. |
 | `AUTH_PASSWORD` | unset | Manager sign-in password; configure with `AUTH_USERNAME`. |
 | `AUTH_COOKIE_SECURE` | `false` | Set `true` when accessing the manager over HTTPS. |
-| `CACHE_TTL_SECONDS` | `300` | Cache duration for indexer and Sonarr responses. |
+| `CACHE_TTL_SECONDS` | `300` | Cache duration for indexer and Sonarr responses. An expired copy of the Sonarr library is refreshed in the background. |
 | `REQUEST_TIMEOUT_SECONDS` | `20` | Outbound request timeout. Searches cap it at 10 seconds per request. |
 | `SEARCH_TIMEOUT_SECONDS` | `45` | Total time for one search. Results found by then are returned. Keep it below Sonarr's 100-second limit. |
 | `SONARR_CONFIG_PATH` | `/app/sonarr_proxy_config.json` | Optional legacy JSON configuration file path. |

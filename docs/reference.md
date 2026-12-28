@@ -14,7 +14,7 @@ GET /feeds/nyaa-anime/api?t=tvsearch&q=Moonrise&season=1&cat=5070&apikey=YOUR_PR
 GET /feeds/lime-tv/api?t=tvsearch&q=Example%20Show&season=1&ep=2&cat=5040&apikey=YOUR_PROXY_API_KEY
 ```
 
-Omit `ep` for season searches. `offset` and `limit` (at most 100) page through longer results. New feeds require a key; `X-Api-Key` is also accepted. Sonarr can supply TVDB/IMDb identifiers. Tag routing requires a resolvable series that meets the policy.
+Omit `ep` for season searches. Daily shows use the year as `season` and `month/day` as `ep`, for example `season=2024&ep=04/07`. `offset` and `limit` (at most 100) page through longer results. New feeds require a key; `X-Api-Key` is also accepted. Sonarr can supply TVDB/IMDb identifiers. Tag routing requires a resolvable series that meets the policy.
 
 ## Legacy Requests and XML
 

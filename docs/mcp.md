@@ -19,6 +19,7 @@ The MCP code and Docker image are public; your manager, credentials, and configu
 | `delete_custom_rule`, `replace_rules` | Delete one unlocked custom rule or import a complete rule profile |
 | `set_connection`, `set_routing_tags` | Change saved URLs, keys, and existing Anime/TV tag labels |
 | `put_feed`, `discover_prowlarr_indexers` | Create/edit feeds and refresh the proxy's saved upstream list |
+| `delete_feed` | Remove one feed; the next sync disables its Sonarr entry |
 | `test_connection`, `sync_feeds_to_sonarr` | Test saved Arr connections and explicitly synchronize owned Sonarr indexers |
 
 There are **no** tools for editing app code, running commands, accessing files, deploying containers, changing Docker/Compose, downloading releases, or configuring Radarr. App maintenance belongs to your own development/deployment tools, not this public MCP.
@@ -103,7 +104,7 @@ Use `-i`, **not** `-it` or `-d`: the AI client exchanges messages over stdin/std
 
 Change `MCP_ALLOW_WRITES=true` in your private `mcp.env` and restart the MCP connection. All fourteen tools will then be available. This switch applies to the MCP only; it does not disable editing in the browser UI.
 
-Keep your AI client's approval prompts enabled. The server marks write/destructive tools, but the client controls human approval. A `confirm=true` argument is an additional guard for deleting a rule, replacing a full profile, clearing a key, or syncing Sonarr; it is **not** a substitute for the client actually asking you first.
+Keep your AI client's approval prompts enabled. The server marks write/destructive tools, but the client controls human approval. A `confirm=true` argument is an additional guard for deleting a rule or feed, replacing a full profile, clearing a key, or syncing Sonarr; it is **not** a substitute for the client actually asking you first.
 
 For example:
 

@@ -16,15 +16,34 @@ All eight start **locked**, not permanently immutable. Click the lock icon to un
 | Built-in | Behavior |
 | --- | --- |
 | Strip release years | Prevents bracketed years becoming episode numbers |
-| Normalize season packs | Rewrites accepted Season / ordinal / Sxx forms to Sxx |
-| Episode scans stay episodic | Excludes packs, ranges, and wrong episodes |
-| Season scans stay seasonal | Excludes singles and partial ranges |
-| Anchor the series match | Checks meaningful title words |
-| Expand release queries | Searches padded, unpadded, ordinal and year forms |
+| Normalize season packs | Rewrites accepted Season / ordinal / Sxx forms to Sxx, and episodes to SxxExx. Packs of several seasons keep their title |
+| Episode scans stay episodic | Excludes packs, multi-episode files, ranges, and wrong episodes |
+| Season scans stay seasonal | Excludes singles, recaps, and partial ranges |
+| Anchor the series match | Requires the first meaningful title words together and in order |
+| Expand release queries | Searches the title first, then padded, unpadded, ordinal and year forms if a source returns a full page |
 | Provide torrent links | Returns upstream download links/enclosures |
 | Annotate Dual Audio | Adds Japanese / English titles and language attributes |
 
 Legacy/Anime defaults enable all eight. New TV/both profiles disable year stripping, Anime pack normalization, query expansion, and Dual Audio annotation. General episode/season/series filtering stays active. Anime profiles clone legacy rules once, then stay independent.
+
+### How the Proxy Reads a Title
+
+| Title | Read as |
+| --- | --- |
+| `Show S01E02`, `Show 1x02`, `Show S1 - 02` | Season 1, episode 2 |
+| `Show - 02` | Season 1, episode 2, because no season is named |
+| `Show - 02v2` | The same episode; the `v2` label is kept |
+| `Show S01`, `Show Season 1`, `Show 1st Season` | A season 1 pack |
+| `Show S01-S03` | A pack that appears in searches for seasons 1, 2, and 3 |
+| `Show S01E01-E12` | A season 1 pack. A range needs at least 10 episodes, or a word such as `Batch` or `Complete` |
+| `Show S01E01-E03`, `Show S01E01E02` | A partial range, left out of both search types |
+| `Show S01 - 1080p` | A pack; a resolution is not an episode number |
+
+A title that names no season can also match a later season if it contains an alternate title that Sonarr links to that season.
+
+### How the Proxy Matches a Show
+
+The first three meaningful words of the title must appear next to each other and in order. Small words such as "the" and "of", punctuation, accents, and apostrophes are ignored, and a season, episode, or year may sit between the words. *As a Reincarnated Aristocrat* therefore does not match *The World's Finest Assassin Gets Reincarnated in Another World as an Aristocrat*. When Sonarr identifies the show by TVDB or IMDb ID, its main title and its alternate titles for the requested season are each searched and checked this way.
 
 ## Walkthrough: A LimeTorrents TV Rule
 

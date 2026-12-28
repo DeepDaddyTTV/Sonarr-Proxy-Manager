@@ -35,6 +35,14 @@ The proxy can only search names that Sonarr knows. Check the show's alternate ti
 
 A release that names no season, such as `Show - 01`, is treated as season 1. For a later season it is accepted only when its name matches an alternate title that Sonarr links to that season.
 
+## A Different Show Appears
+
+Keep **Anchor the series match** enabled in that feed's profile. It compares title words, so a very short title or alternate title can still match a longer one that contains it. Exclude such a release with a custom rule. See [How the proxy matches a show]({{ '/rules/#how-the-proxy-matches-a-show' | relative_url }}).
+
+## The First Search After a Restart Is Slow
+
+The proxy loads the Sonarr library when it starts. With a large library this can take half a minute, and a search by title waits for it. Later refreshes run in the background. If the log says `sonarr library load failed`, test the Sonarr connection in Settings.
+
 ## The Rules File Is Damaged
 
 If `custom-rules.json` cannot be read, the proxy keeps a copy named `custom-rules.json.damaged-<id>` beside it, uses the default rules, and writes a message to the log. Repair the copy, put it back as `custom-rules.json`, and restart the container. A damaged feed profile stops that feed until you restore or delete its file in `feed-rules`.
