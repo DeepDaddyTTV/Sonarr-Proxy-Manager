@@ -1,13 +1,13 @@
 ---
 layout: default
-title: Anime and TV Routing
+title: Anime and TV routing
 description: Choose which proxy search entries Sonarr uses for anime and TV series.
 permalink: /routing/
 ---
 
 A **tag** is a label you assign to a series in Sonarr. This setup uses labels such as `anime` and `tv` to choose the appropriate proxy feed; the names are examples, and you can use labels you already have. It does not change episode numbering or the series' type.
 
-## Standard Numbering Works
+## Standard numbering works
 
 You do not have to change anime to **Series Type = Anime**. Use existing `anime` and `tv` tags on the intended Sonarr series, then enter those **labels** under **Settings / Series routing** in the proxy. Save and sync feeds again. The manager never modifies series types, tags, or episode ordering.
 
@@ -32,11 +32,11 @@ The Anime feed gets `5070` in **regular Categories and Anime Categories**, allow
 
 With only an Anime tag configured, TV feeds accept known non-Anime-tagged shows. A configured TV tag must match. Category-only requests without series identity are allowed for Sonarr's save-time validation; RSS stays disabled. Tag and series metadata can be cached for five minutes. An older copy of the library is refreshed before a search is turned away because of it.
 
-## Series Type Routing
+## Series type routing
 
 Leave both labels blank, save, and sync. Anime feeds use only **Anime Categories = 5070**; TV feeds use only regular TV subcategories. Sonarr's series type chooses the field, not the indexer name. Broad parent **TV = 5000** includes Anime, so virtual TV categories exclude it. An upstream exposing only parent TV can still be searched through `5000` without changing virtual routing.
 
-## Raw Prowlarr Entries Are Separate
+## Raw Prowlarr entries are separate
 
 They remain unchanged and are not filtered by proxy rules. For Standard anime, `5070` in Prowlarr's Anime Sync Categories alone does **not** make Sonarr infer anime from a tag. Raw indexer categories/tags need deliberate configuration if you want strict separation there too. Prowlarr application/indexer tags are not automatically Sonarr series tags; Full Sync can overwrite manual edits to Prowlarr-owned fields.
 

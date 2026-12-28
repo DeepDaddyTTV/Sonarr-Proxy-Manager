@@ -7,7 +7,7 @@ permalink: /connections/
 
 An **API key** lets one app communicate with another without using your browser login. The proxy needs Prowlarr's key to find and search your indexers, and Sonarr's key to identify series and add the proxy's search entries. Use the key from each app in its matching field; they are not interchangeable.
 
-## 1. Find the API Keys
+## 1. Find the API keys
 
 In **Prowlarr / Settings / General**, find **Security / API Key**. Copy it privately into the proxy's Prowlarr key field. In **Sonarr / Settings / General**, repeat for Sonarr. Your manager password is not an API key.
 
@@ -15,7 +15,7 @@ In **Prowlarr / Settings / General**, find **Security / API Key**. Copy it priva
 
 <figure><a href="{{ '/assets/screenshots/sonarr-general.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/sonarr-general.jpg' | relative_url }}" alt="Sonarr General settings with a documentation-only API key" /></a><figcaption>Sonarr's separate key is used for metadata and explicit proxy-indexer registration, not downloads.</figcaption></figure>
 
-## 2. Save Proxy Settings
+## 2. Save proxy settings
 
 <figure><a href="{{ '/assets/screenshots/proxy-settings.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/proxy-settings.jpg' | relative_url }}" alt="Full proxy Settings tab including Anime and TV routing labels" /></a><figcaption>Saved-key placeholders do not reveal stored values. Example service names need a shared network.</figcaption></figure>
 
@@ -27,7 +27,7 @@ In **Prowlarr / Settings / General**, find **Security / API Key**. Copy it priva
 
 Blank key inputs keep saved values. Keys are never returned to the browser. Nonempty environment values are read-only and take precedence.
 
-## 3. Keep Your Existing Prowlarr Connection
+## 3. Keep your existing Prowlarr connection
 
 <figure><a href="{{ '/assets/screenshots/prowlarr-sonarr-app.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/prowlarr-sonarr-app.jpg' | relative_url }}" alt="Prowlarr Sonarr application editor with synthetic URLs and key" /></a><figcaption>The original application stays intact. Discovery reads sources; it does not write Prowlarr applications or indexers.</figcaption></figure>
 
@@ -37,7 +37,7 @@ You do not need to remove this connection. Prowlarr continues managing the searc
 
 If Prowlarr uses **Full Sync**, it may overwrite manual edits to the Sonarr entries it manages. Make changes to those entries through Prowlarr instead. See [Prowlarr's official setup guide](https://wiki.servarr.com/prowlarr/quick-start-guide).
 
-## Optional: Enter Connections in Compose
+## Optional: Enter connections in Compose
 
 If you prefer setting connections in `.env` instead of the Settings page, the Compose example already supports these variables. This is optional; you do not need to use both methods.
 

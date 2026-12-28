@@ -1,11 +1,11 @@
 ---
 layout: default
-title: XML and Configuration
+title: XML and configuration
 description: Torznab requests, XML examples, environment variables, and API endpoints.
 permalink: /reference/
 ---
 
-## Per-Feed Requests
+## Per-feed requests
 
 ```text
 GET /feeds/nyaa-anime/api?t=caps&apikey=YOUR_PROXY_API_KEY
@@ -16,7 +16,7 @@ GET /feeds/lime-tv/api?t=tvsearch&q=Example%20Show&season=1&ep=2&cat=5040&apikey
 
 Omit `ep` for season searches. Daily shows use the year as `season` and `month/day` as `ep`, for example `season=2024&ep=04/07`. `offset` and `limit` (at most 100) page through longer results. New feeds require a key; `X-Api-Key` is also accepted. Sonarr can supply TVDB/IMDb identifiers. Tag routing requires a resolvable series that meets the policy.
 
-## Legacy Requests and XML
+## Legacy requests and XML
 
 The examples below describe legacy `/api` and abbreviated Anime output. Anime virtual feeds use the same item transformations. IDs, dates, hashes and sizes are illustrative; TV profiles do not add Japanese/English by default.
 
@@ -25,7 +25,7 @@ The examples below describe legacy `/api` and abbreviated Anime output. Anime vi
 
 Manager configuration responses include an `ETag` revision. A client can send that value as `If-Match` on a PUT to rules, feeds, or settings; a stale revision returns HTTP `409` without saving. The [MCP client]({{ '/mcp/' | relative_url }}) requires revisions for rule/feed edits. The browser manager sends it too, and loads the latest version when a save is rejected. The header is optional for other clients.
 
-## Build and Test
+## Build and test
 
 ```sh
 python -m pip install -r requirements-mcp.txt

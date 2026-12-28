@@ -8,7 +8,7 @@ Sonarr Proxy Manager is a Dockerized Torznab proxy for Sonarr. Connect Prowlarr 
 
 *Full interface capture from an isolated documentation demo. Connection details and rules in the guide are examples, not a private installation.*
 
-### Project Wiki
+### Project wiki
 
 - [Installation and Docker Compose](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/installation/)
 - [Windows: native apps or Docker Desktop](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/installation/windows/)
@@ -22,7 +22,7 @@ Sonarr Proxy Manager is a Dockerized Torznab proxy for Sonarr. Connect Prowlarr 
 - [Troubleshooting](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/troubleshooting/)
 - [AI / MCP setup for Codex and Claude](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/mcp/)
 
-## What It Does
+## What it does
 
 Each virtual feed has its own endpoint, such as `/feeds/nyaa-anime/api` or `/feeds/lime-tv/api`. A request searches only that feed's selected upstreams and applies only its rule profile. Episode searches exclude packs; season searches exclude single episodes and partial ranges. Anime profiles retain expanded queries, title normalization, and Japanese/English Dual Audio annotation. New TV profiles leave titles and audio languages unchanged by default while retaining exact-series and episode/season filtering, including dated Daily-series episodes.
 
@@ -42,7 +42,7 @@ No host Python installation or Nyaa account is required. Optional Sonarr URL and
 
 Radarr can coexist with this setup, but the proxy integrates with **Sonarr**, not Radarr movie searches. Leave Radarr and its Prowlarr connection unchanged.
 
-## Quick Start
+## Quick start
 
 Use the `latest` image tag for normal installs; `stable` is the same image. The `dev` tag has the newest changes before they reach `stable`, so use it only for testing. To stay on one exact build, use `build-<number>` with a GitHub Actions build number.
 
@@ -114,7 +114,7 @@ Nyaa is always available as the built-in source. The optional JSON array adds To
 
 Start the service with `docker compose up -d`. The manager is available locally at `http://127.0.0.1:8787/manager/`. Do not expose the manager publicly. If you put it behind HTTPS, set `AUTH_COOKIE_SECURE=true` and use a private, access-controlled route.
 
-### Connect Prowlarr and Sonarr in the Manager
+### Connect Prowlarr and Sonarr in the manager
 
 1. Open **Settings**. Enter the Prowlarr base URL and API key from Prowlarr's **Settings / General**.
 2. Enter the Sonarr base URL and API key from Sonarr's **Settings / General**. This key is used for registration and series metadata lookup, not downloads.
@@ -143,7 +143,7 @@ Start the service with `docker compose up -d`. The manager is available locally 
 
 By default, Sonarr uses the show's **Series Type** to choose the category field; it does not infer anime from the indexer name. The broad parent category **TV (`5000`) includes Anime (`5070`)**, so the manager does not use `5000` in the registered standard-search field. A tracker exposing only parent TV can still be queried upstream through `5000`; the virtual feed's request routing remains separate and explicitly categorized anime items are excluded from its TV path.
 
-### Keep Standard Numbering and Route by Tags
+### Keep standard numbering and route by tags
 
 If you organize anime with Sonarr tags and deliberately keep **Series Type = Standard**, open **Settings / Series routing**. Enter your existing Anime and TV tag labels (for example `anime` and `tv`), save, and sync feeds again. The manager resolves the existing tag IDs and restricts its own Sonarr entries to the appropriate tags. The Anime feed also gets regular category `5070`, so Standard-numbered anime searches reach it. Its Anime Categories remain `5070`; the TV feed still excludes that category.
 
@@ -159,7 +159,7 @@ environment:
 
 Existing raw Prowlarr entries continue returning their original results; a release can appear once raw and once rewritten. The manager never edits their categories. For strict separation across those raw entries too, configure Prowlarr's Sonarr application **Sync Categories / Anime Sync Categories** appropriately. Avoid manually editing Prowlarr-owned Sonarr fields when using Full Sync, which can overwrite those edits. Existing legacy proxy entries also remain unchanged; disable them yourself when you no longer want combined-feed results. See [Prowlarr application sync](https://wiki.servarr.com/en/prowlarr/quick-start-guide) and [Sonarr indexer settings](https://wiki.servarr.com/sonarr/settings#indexers).
 
-### Configure Connections and Feeds in Compose
+### Configure connections and feeds in Compose
 
 Instead of entering connections in Settings, set these environment variables on the same Compose service. Keep their values in an untracked `.env`; the names below are placeholders, not real keys:
 
@@ -181,7 +181,7 @@ environment:
 
 For a completely manual Sonarr setup, add one custom Torznab entry per feed. Use the proxy base URL, **API Path** `/feeds/<feed-id>/api`, and the proxy feed key. New feed endpoints always require a key; if none was supplied, a persistent one is generated and sent directly by **Sync feeds to Sonarr**. To enter it manually, first set a known key in Settings or `PROXY_API_KEY`. Keep RSS disabled. Use the two category fields from the table above.
 
-### Connect the Legacy Combined Feed to Sonarr
+### Connect the legacy combined feed to Sonarr
 
 Add the proxy once as a custom Torznab indexer in Sonarr. Upstream indexers are searched behind this single endpoint:
 
@@ -209,7 +209,7 @@ Add the proxy once as a custom Torznab indexer in Sonarr. Upstream indexers are 
 
 The proxy advertises standard TV categories as well as Anime. Nyaa remains restricted to its configured category (`1_2` by default); other upstreams can use their own Torznab category IDs in `UPSTREAM_INDEXERS_JSON`. Sonarr and the proxy must share `sonarr-net` for the container hostname above to resolve; `localhost` inside Sonarr points back to the Sonarr container, not this proxy. Manager login credentials and `PROXY_API_KEY` are separate: the former protects the browser UI, while the latter protects Torznab requests. See the [Sonarr indexer settings guide](https://wiki.servarr.com/sonarr/settings#indexers) for the current field names and controls.
 
-### Add More Indexers
+### Add more indexers
 
 Use `UPSTREAM_INDEXERS_JSON` to add any upstream that exposes a Torznab API, including individual Prowlarr or Jackett indexer endpoints. This is not a raw-site scraper for arbitrary API formats; the upstream must accept standard Torznab `tvsearch` requests. Example with two sources:
 
@@ -234,7 +234,7 @@ Use `UPSTREAM_INDEXERS_JSON` to add any upstream that exposes a Torznab API, inc
 
 Each source must be reachable from the proxy container. After recreating the proxy with the updated JSON, choose **All indexers** or a specific source when creating or editing a custom rule. Existing rules migrate to **All indexers** automatically. For example, an exclude rule matching `Judas` can be limited to `Prowlarr Anime` without affecting a Judas release returned by Nyaa or another source.
 
-### Example: Add LimeTorrents Through Jackett
+### Example: Add LimeTorrents through Jackett
 
 LimeTorrents is a tracker, not a Torznab API endpoint. Add it in Jackett or Prowlarr first, then copy that tool's Torznab feed URL and use its API key in the proxy's private Compose environment. A Jackett-style entry looks like this; the exact tracker ID and URL base depend on your installation, so prefer the **Copy Torznab Feed** URL shown by Jackett:
 
@@ -251,7 +251,7 @@ LimeTorrents is a tracker, not a Torznab API endpoint. Add it in Jackett or Prow
 
 The proxy must be able to reach `jackett:9117` on its Docker network. Keep the real API key out of public Compose examples and source control. See [Jackett's Torznab API format](https://github.com/Jackett/Jackett#api-usage) if you need to identify the copied feed URL.
 
-## Built-In Rules
+## Built-in rules
 
 These eight built-ins start locked. They are enabled by default for the legacy/anime profiles; the four anime-specific transformations described above start disabled for new TV/both profiles. Unlocking a rule permits changing its manager settings, not redefining its algorithm.
 
@@ -268,7 +268,7 @@ These eight built-ins start locked. They are enabled by default for the legacy/a
 
 Weekly episode searches are not a goal of this proxy: the base behavior focuses on exact episode results and season packs.
 
-## Add a Custom Rule
+## Add a custom rule
 
 Sign in to `/manager/`, select the intended **Rule profile**, open **Custom**, and select **Add rule**. Rules in one profile do not affect another profile or the legacy feed. Custom rules are editable by default; locking is optional protection.
 
@@ -278,7 +278,7 @@ Sign in to `/manager/`, select the intended **Rule profile**, open **Custom**, a
 4. Choose an action: prefer, exclude, replace matching text, or add a title label. Replacement and label actions also need their corresponding text value.
 5. Save the rule. Click its lock control only if you want to prevent accidental edits later.
 
-### How Matching Works
+### How matching works
 
 For each candidate release, the proxy checks your enabled custom rules after its built-in title parsing and episode/season filtering. The rule's **Title contains** value is compared with the original release title, ignoring letter case. It is a plain text substring, not a regular expression. A rule only applies when both its selected indexer and search scope match the result being processed.
 
@@ -298,7 +298,7 @@ For each candidate release, the proxy checks your enabled custom rules after its
 
 The **Replacement text** or **Title label** field appears only for actions that need a value. Add multiple rules when you need distinct conditions; they are evaluated in the order shown in the custom-rule list. A matching exclude rule stops that release from being returned, even if another rule would prefer it.
 
-### Example: Prefer a Season Pack from One Indexer
+### Example: Prefer a season pack from one indexer
 
 Suppose `LimeTorrents via Jackett` is already configured as an upstream in `UPSTREAM_INDEXERS_JSON`. To rank that source's Judas season packs first without changing Nyaa results:
 
@@ -322,7 +322,7 @@ Save the rule. On a Sonarr season search, matching Judas packs from LimeTorrents
   <figcaption>Saved rule from the same local demo. The summary confirms the Judas title match, season-search scope, and LimeTorrents target; the screenshots use fictional data and no private configuration.</figcaption>
 </figure>
 
-### Example: Exclude One Release Group
+### Example: Exclude one release group
 
 To remove a noisy release group only from one source, create a rule such as:
 
@@ -336,7 +336,7 @@ To remove a noisy release group only from one source, create a rule such as:
 
 The match text may include brackets or other literal characters. If the same title appears from Nyaa or another indexer, that copy remains eligible. Choose **All indexers** only when you intend to exclude every copy.
 
-### Example: A TV Rule for a Discovered LimeTorrents Feed
+### Example: A TV rule for a discovered LimeTorrents feed
 
 On **Proxy feeds**, click **Edit rules** for `Sonarr Proxy Lime`, then **Add rule**. Name it `Exclude sample TV releases`, enter `SAMPLE` in **Title contains**, choose **Episodes and seasons**, select the discovered **LimeTorrents** source, and choose **Exclude matching results**. Save it. A release titled `Example.Show.S01E02.SAMPLE.1080p` is now dropped from this feed, while `Example.Show.S01E02.1080p` remains eligible. No Nyaa profile, other feed, or raw Prowlarr result is changed.
 
@@ -346,13 +346,13 @@ Documentation-only example: this editor targets LimeTorrents within the TV feed,
 
 The same substring can match legitimate titles containing that word: keep matches specific. A rule cannot restore a candidate already removed by episode/season isolation. To edit those built-ins, unlock them in the selected profile first. Changing a rule is effective on the next request and does not require Sonarr synchronization; changing a feed's name, category, or enabled state does.
 
-### Saving and Locking Rules
+### Saving and locking rules
 
 Legacy rules persist in `/data/custom-rules.json`; each feed's profile persists in `/data/feed-rules/<feed-id>.json`. Connections, discovery snapshots, and Sonarr ownership mappings persist in `/data/integrations.json` with owner-only permissions. **Export configuration** exports the currently selected rule profile, never API keys or connections. Back up the whole private `/data` volume for migration; do not publish `integrations.json`. Built-in locks must be removed in a separate save before editing settings. Custom rules start unlocked.
 
 You do not need to write XML or edit JSON to create a rule. XML is the Torznab response format sent to Sonarr; the rule manager provides the supported way to add and change rules.
 
-## Torznab Requests and XML Examples
+## Torznab requests and XML examples
 
 The proxy accepts query-string requests and returns XML. XML is the response format; XML is not the format for adding rules.
 
@@ -484,7 +484,7 @@ The manager session cookie is HTTP-only, same-site, and expires after 12 hours. 
 | `/manager/login` | Manager sign-in page. |
 | `/health` | Basic health response. |
 
-## AI / MCP Integration
+## AI / MCP integration
 
 The public image includes a **stdio MCP server** for Codex, Claude Code/Desktop, and other compatible local clients. It connects to the running manager through its authenticated API; it does not require a data-volume or Docker-socket mount. Follow the [MCP guide](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/mcp/) for OS-specific networking, client examples, and safe editing.
 
@@ -500,7 +500,7 @@ Read-only is the default. Set `MCP_ALLOW_WRITES=true` to enable creating/editing
 
 Keys can be loaded from private `MCP_SONARR_API_KEY`, `MCP_PROWLARR_API_KEY`, and `MCP_PROXY_API_KEY` environment variables, never raw tool arguments or returned key values. Manager environment-controlled fields remain read-only. The public MCP cannot edit app code, run shell commands, deploy containers, change Compose, or grab releases. Use your own private development/deployment tools for app maintenance.
 
-## Development and Images
+## Development and images
 
 Run the tests and build locally:
 

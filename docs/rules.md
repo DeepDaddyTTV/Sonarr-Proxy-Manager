@@ -1,15 +1,15 @@
 ---
 layout: default
-title: Rules That Fit Your Sources
+title: Rules that fit your sources
 description: Protected built-ins, scoped custom rules, and a non-Nyaa walkthrough.
 permalink: /rules/
 ---
 
-## Choose the Profile First
+## Choose the profile first
 
 Open **Proxy feeds / Edit rules** or the **Rule profile** picker. A rule in `lime-tv` does not affect `nyaa-anime`, legacy `/api`, or raw Prowlarr entries.
 
-## Built-In Rules
+## Built-in rules
 
 All eight start **locked**, not permanently immutable. Click the lock icon to unlock first, then edit/toggle. Lock again when finished. Unlocking changes available settings, not the built-in algorithm.
 
@@ -26,7 +26,7 @@ All eight start **locked**, not permanently immutable. Click the lock icon to un
 
 Legacy/Anime defaults enable all eight. New TV/both profiles disable year stripping, Anime pack normalization, query expansion, and Dual Audio annotation. General episode/season/series filtering stays active. Anime profiles clone legacy rules once, then stay independent.
 
-### How the Proxy Reads a Title
+### How the proxy reads a title
 
 | Title | Read as |
 | --- | --- |
@@ -42,11 +42,11 @@ Legacy/Anime defaults enable all eight. New TV/both profiles disable year stripp
 
 A title that names no season can also match a later season if it contains an alternate title that Sonarr links to that season.
 
-### How the Proxy Matches a Show
+### How the proxy matches a show
 
 The first three meaningful words of the title must appear next to each other and in order. Small words such as "the" and "of", punctuation, accents, and apostrophes are ignored, and a season, episode, or year may sit between the words. *As a Reincarnated Aristocrat* therefore does not match *The World's Finest Assassin Gets Reincarnated in Another World as an Aristocrat*. When Sonarr identifies the show by TVDB or IMDb ID, its main title and its alternate titles for the requested season are each searched and checked this way.
 
-## Walkthrough: A LimeTorrents TV Rule
+## Walkthrough: A LimeTorrents TV rule
 
 1. Discover LimeTorrents and create a **TV only** feed selecting it.
 2. Select that feed's **Edit rules / Add rule**.
@@ -66,7 +66,7 @@ The first three meaningful words of the title must appear next to each other and
 
 Use specific literal text: SAMPLE can also match legitimate titles containing that word.
 
-## Matching, Scope, and Actions
+## Matching, scope, and actions
 
 Matching is a **case-insensitive plain substring of the original title**, not regex. Source and request scope must both match. Custom rules run after built-in parsing/filtering and cannot rescue rejected candidates. Rules run in displayed order; matching exclusions stop the release even if another rule prefers it.
 
@@ -87,6 +87,6 @@ Matching is a **case-insensitive plain substring of the original title**, not re
 
 Replacement/label fields appear only when needed. Prefer does not force a download: Sonarr still applies quality, language, custom formats, and rejection rules. Avoid misleading quality/language labels.
 
-## Save and Protect
+## Save and protect
 
 Rules apply to subsequent requests without redeploying or Sonarr sync. Built-in unlocking saves separately before edits. Profiles persist in `/data/feed-rules/`; exports contain only the selected profile, but your own text can still be private. XML is the response format, not how you author rules: see [Reference]({{ '/reference/' | relative_url }}).

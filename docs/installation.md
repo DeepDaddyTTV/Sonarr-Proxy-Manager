@@ -5,7 +5,7 @@ description: Choose your operating system and the way your Arr apps are installe
 permalink: /installation/
 ---
 
-## Choose Your Setup
+## Choose your setup
 
 The proxy runs in Docker. Sonarr and Prowlarr can stay installed directly on your computer, or run in their own Docker containers. Choose the guide for the **computer that will run the proxy**, not the device you use to browse its UI.
 
@@ -21,7 +21,7 @@ Radarr can run alongside this setup, but this project does not integrate with Ra
 
 You do not need a domain name, Nyaa account, VPN, host Python installation, or an open port on your internet router.
 
-## Download the Right Files
+## Download the right files
 
 Docker Compose starts the app from a configuration file. The `compose.yaml` file describes the container and network; `.env` stores your chosen login and optional connection settings. The OS guides explain how to save and use them.
 
@@ -36,7 +36,7 @@ Save **one** Compose example as `compose.yaml`; these are alternatives, not file
 
 The supplied files start only the proxy. They do not reinstall or replace your Arr apps. They use a named Docker volume for settings, so you do not need Windows drive paths or macOS/Linux folder permissions for `/data`.
 
-## Attach Existing Docker Apps
+## Attach existing Docker apps
 
 This step is **only** for the Docker-apps example. Native-apps examples do not need `sonarr-net`.
 
@@ -68,7 +68,7 @@ Here, `default` represents their original network; if yours has another name, re
 
 If your container manager owns those Compose files, add the network through that manager instead. Do not create a second copy of your existing Arr containers.
 
-## Home Network Access
+## Home network access
 
 The examples open the manager at `http://127.0.0.1:8787/manager/` only on the Docker computer. For a headless Linux server, the Linux guide includes an SSH tunnel.
 
@@ -81,7 +81,7 @@ Your browser and remote Sonarr can then use `http://your-server-address:8787`. A
 
 The **Proxy base URL** is the address Sonarr uses to contact the proxy. Its variable is named `PROXY_PUBLIC_URL`, but it does not require internet exposure. If you already use a private HTTPS reverse proxy, use its reachable address and set `AUTH_COOKIE_SECURE=true`. Leave this setting `false` for the HTTP examples.
 
-## Image Tags and Updates
+## Image tags and updates
 
 | Tag | Use |
 | --- | --- |
@@ -99,7 +99,7 @@ docker compose pull sonarr-proxy-manager
 docker compose up -d sonarr-proxy-manager
 ```
 
-## Saving and Backing Up Your Settings
+## Saving and backing up your settings
 
 The app stores settings in `/data` inside the container. Each example keeps this folder in a Docker volume, so settings remain when you update. Keep the same project folder and volume; deleting the volume, including with `docker compose down -v`, deletes saved settings.
 

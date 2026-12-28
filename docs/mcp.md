@@ -1,6 +1,6 @@
 ---
 layout: default
-title: AI / MCP Access
+title: AI / MCP access
 description: Let a compatible AI client manage your proxy's rules, feeds, and saved configuration.
 permalink: /mcp/
 ---
@@ -9,7 +9,7 @@ permalink: /mcp/
 
 The MCP code and Docker image are public; your manager, credentials, and configuration do not need to be public. This is a local command launched by your AI client, **not** a new public web endpoint. Cloud-only clients that require a remote HTTP MCP URL cannot connect to this stdio server directly.
 
-## What the AI Can Do
+## What the AI can do
 
 | Tools | What they allow |
 | --- | --- |
@@ -24,7 +24,7 @@ The MCP code and Docker image are public; your manager, credentials, and configu
 
 There are **no** tools for editing app code, running commands, accessing files, deploying containers, changing Docker/Compose, downloading releases, or configuring Radarr. App maintenance belongs to your own development/deployment tools, not this public MCP.
 
-## 1. Prepare a Private MCP Settings File
+## 1. Prepare a private MCP settings file
 
 Start and configure the manager using your [OS installation guide]({{ '/installation/' | relative_url }}) first. Update it to a build with MCP support. Pull the image on the computer where the AI client runs:
 
@@ -100,7 +100,7 @@ Windows JSON paths can use forward slashes (`C:/Users/YOUR_USER/...`) or escaped
 
 Use `-i`, **not** `-it` or `-d`: the AI client exchanges messages over stdin/stdout. The MCP process does not start another manager or publish a port. You can replace `latest` with `dev` or a successful `build-<number>` tag in any example.
 
-## 4. Allow Changes When Ready
+## 4. Allow changes when ready
 
 Change `MCP_ALLOW_WRITES=true` in your private `mcp.env` and restart the MCP connection. All fourteen tools will then be available. This switch applies to the MCP only; it does not disable editing in the browser UI.
 
@@ -118,7 +118,7 @@ Creating or editing a feed does **not** automatically change Sonarr. Review the 
 
 `delete_feed` removes one feed and needs `confirm=true`. The next approved sync disables its Sonarr entry without deleting it.
 
-## Change Connections Without Sharing Secrets in Chat
+## Change connections without sharing secrets in chat
 
 Leave the optional MCP API-key variables blank unless you need to replace a saved key. To supply a new key, put it privately in `MCP_SONARR_API_KEY`, `MCP_PROWLARR_API_KEY`, or `MCP_PROXY_API_KEY`, restart the MCP connection, and ask the assistant to load that service's key **from the environment**. `set_connection` accepts a load flag, not a raw key argument. Returned settings report whether a key exists, never its value.
 
@@ -126,7 +126,7 @@ Settings supplied by the **manager's** Compose/environment are still read-only. 
 
 Configuration and rule text will be visible to the AI service you choose, even though credentials are omitted. Connect only trusted clients and do not put secrets into rule names, descriptions, or match values.
 
-## Optional: Run from Source
+## Optional: Run from source
 
 If you prefer not to launch another container, install Python 3.10 or newer and the pinned MCP dependency in a virtual environment:
 

@@ -1,13 +1,13 @@
 ---
 layout: default
-title: Feeds and Sonarr Setup
+title: Feeds and Sonarr setup
 description: Choose your search sources and add separate proxy entries to Sonarr.
 permalink: /feeds/
 ---
 
 A **feed** is an entry Sonarr searches through the proxy. You choose which indexers it searches and which rules it applies. For example, `Sonarr Proxy Nyaa` can search Nyaa for anime while `Sonarr Proxy Lime` searches LimeTorrents for TV. They appear as separate entries in Sonarr, alongside any entries Prowlarr already added.
 
-## Discover Sources
+## Discover sources
 
 Add and test each tracker in Prowlarr first. After saving proxy Settings, choose **Proxy feeds / Discover Prowlarr indexers**. Discovery imports enabled searchable torrent indexers and skips proxy entries to prevent loops. It does not change Prowlarr.
 
@@ -37,7 +37,7 @@ To switch an existing feed, edit it, select **Nyaa** instead of **Nyaa.si**, and
 
 Check names, categories, tags, and interactive search under **Sonarr / Settings / Indexers**. Run a separate interactive episode and season search. Packs should not appear as proxy episode candidates. No download is needed to test configuration.
 
-## Manual Torznab Configuration
+## Manual Torznab configuration
 
 For manual setup choose **Settings / Indexers / Add / Torznab / Custom**. **Show Advanced** reveals API Path.
 
@@ -58,11 +58,11 @@ Do not append API Path to URL as well. New feeds always require a key. Generated
 
 <figure><a href="{{ '/assets/screenshots/sonarr-torznab.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/sonarr-torznab.jpg' | relative_url }}" alt="Real Sonarr Torznab editor with synthetic URL and per-feed API Path" /></a><figcaption>Advanced settings can scroll independently of the page. See Routing for tag/category details.</figcaption></figure>
 
-## Remove a Feed
+## Remove a feed
 
 Select the bin icon on the feed's card and confirm. Its URL stops working right away, and its rules are set aside as `feed-rules/<id>.removed.json`. Run **Sync feeds to Sonarr** to disable the matching Sonarr entry; the proxy never deletes Sonarr entries.
 
-## Declarative and Legacy Feeds
+## Declarative and legacy feeds
 
 Use the [Compose override]({{ '/assets/examples/compose.feeds.yaml' | relative_url }}) after replacing sample source IDs with your Prowlarr IDs. `PROXY_FEEDS_JSON` makes definitions read-only, not rules. Environment-declared feeds discover at startup unless disabled; they still require an explicit Sonarr sync.
 

@@ -25,22 +25,22 @@
     </header>
     <div class="docs-shell">
       <aside class="docs-sidebar" id="docsSidebar">
-        <p class="eyebrow">PROJECT GUIDE</p>
+        <p class="eyebrow">Project guide</p>
         <nav class="docs-nav" aria-label="Documentation chapters">
           {% for chapter in site.data.navigation %}
           <a href="{{ chapter.path | relative_url }}" {% if page.url == chapter.path %}class="active" aria-current="page"{% endif %}><span>{{ chapter.number }}</span>{{ chapter.title }}</a>
           {% endfor %}
         </nav>
-        <div class="sidebar-card"><p class="eyebrow">GET STARTED</p><strong>Set up the app with Docker.</strong><p>The installation guide explains what to install, which files to create, and how to open the manager.</p><a href="{{ '/installation/' | relative_url }}">Installation guide &rarr;</a></div>
+        <div class="sidebar-card"><p class="eyebrow">Get started</p><strong>Set up the app with Docker.</strong><p>The installation guide explains what to install, which files to create, and how to open the manager.</p><a href="{{ '/installation/' | relative_url }}">Installation guide &rarr;</a></div>
         <p class="sidebar-note">Run it on your computer or home server. You don't need to open ports on your internet router.</p>
       </aside>
       <main class="docs-main" id="guide-content">
-        <header class="docs-header"><p class="eyebrow">PROJECT GUIDE</p><h1>{{ page.title | escape }}</h1><p>{{ page.description | default: site.description | escape }}</p></header>
+        <header class="docs-header"><p class="eyebrow">Project guide</p><h1>{{ page.title | escape }}</h1><p>{{ page.description | default: site.description | escape }}</p></header>
         <div class="reading-layout">
           <article class="docs-content">{{ content }}</article>
-          <nav class="page-toc" id="pageToc" aria-label="On this page"><p class="eyebrow">ON THIS PAGE</p></nav>
+          <nav class="page-toc" id="pageToc" aria-label="On this page"><p class="eyebrow">On this page</p></nav>
         </div>
-        <footer class="guide-footer"><span>SONARR PROXY MANAGER</span><a href="https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/blob/stable/LICENSE">GPLv3</a><a href="https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager">Source &amp; issues</a><a href="https://buymeacoffee.com/deepdaddyttv">Support the project</a></footer>
+        <footer class="guide-footer"><span>Sonarr Proxy Manager</span><a href="https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/blob/stable/LICENSE">GPLv3</a><a href="https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager">Source &amp; issues</a><a href="https://buymeacoffee.com/deepdaddyttv">Support the project</a></footer>
       </main>
     </div>
     <script src="{{ '/assets/wiki.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

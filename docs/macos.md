@@ -1,6 +1,6 @@
 ---
 layout: default
-title: macOS Setup
+title: macOS setup
 description: Run the proxy with native Mac apps or with apps in Docker Desktop.
 permalink: /installation/macos/
 ---
@@ -18,7 +18,7 @@ docker version
 docker compose version
 ```
 
-## Option A: Native Mac Arr Apps
+## Option A: Native Mac Arr apps
 
 Download [compose.desktop-native.yaml]({{ '/assets/examples/compose.desktop-native.yaml' | relative_url }}) into that folder and rename it to `compose.yaml`. Download [env.example]({{ '/assets/examples/env.example' | relative_url }}) and rename it to `.env`. If using TextEdit, choose **Format / Make Plain Text**; do not save a rich-text document or add `.txt` to these filenames. Finder may hide `.env`; press **Command + Shift + .** to show hidden files.
 
@@ -41,7 +41,7 @@ Use each app's actual port and URL base if you changed them. [Docker Desktop pro
 
 If a saved connection test fails, check the native app's bind address and any macOS firewall/security software blocking Docker Desktop. Keep access limited to trusted local connections; do not turn off your firewall or forward these ports to the internet.
 
-## Option B: Docker Desktop Arr Apps
+## Option B: Docker Desktop Arr apps
 
 Download [compose.yaml for Docker apps]({{ '/assets/examples/compose.yaml' | relative_url }}) and [env.example]({{ '/assets/examples/env.example' | relative_url }}) into the proxy folder. Rename `env.example` to `.env` and set your manager login. This Compose uses a shared Docker network rather than the native-apps configuration.
 
@@ -67,8 +67,8 @@ Open [the local manager](http://127.0.0.1:8787/manager/) and use:
 
 Replace the Arr service names if yours differ. A browser on the Mac uses the published loopback port; containers use their Docker service names.
 
-## Mixed or Remote Setups
+## Mixed or remote setups
 
 For one native app and one Dockerized app, use the Docker-apps Compose. Attach the Dockerized app to `sonarr-net`; use its service name for that app and `host.docker.internal` for the native app. Set the **Proxy base URL** to loopback for native Sonarr on the Mac, or the Docker service name for Sonarr on the shared network.
 
-For another computer or a home server, use reachable LAN/private-VPN addresses. See [Home Network Access]({{ '/installation/#home-network-access' | relative_url }}). Continue with [Connections]({{ '/connections/' | relative_url }}) once the manager opens.
+For another computer or a home server, use reachable LAN/private-VPN addresses. See [Home network access]({{ '/installation/#home-network-access' | relative_url }}). Continue with [Connections]({{ '/connections/' | relative_url }}) once the manager opens.

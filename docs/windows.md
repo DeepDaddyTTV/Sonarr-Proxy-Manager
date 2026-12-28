@@ -1,6 +1,6 @@
 ---
 layout: default
-title: Windows Setup
+title: Windows setup
 description: Choose a setup for native Windows apps or apps running in Docker Desktop.
 permalink: /installation/windows/
 ---
@@ -22,7 +22,7 @@ docker version
 docker compose version
 ```
 
-## Option A: Native Windows Arr Apps
+## Option A: Native Windows Arr apps
 
 Download the [native-apps Compose file]({{ '/assets/examples/compose.desktop-native.yaml' | relative_url }}) into this folder and rename it to `compose.yaml`. Also download [env.example]({{ '/assets/examples/env.example' | relative_url }}) and rename it to `.env`. In File Explorer, enable **View / Show / File name extensions** so the files do not accidentally become `compose.yaml.txt` or `.env.txt`.
 
@@ -53,7 +53,7 @@ Open [the local manager](http://127.0.0.1:8787/manager/) and sign in. In **Setti
 
 If Sonarr/Prowlarr uses a different port or a URL base such as `/sonarr`, use that actual port/path. If a connection test fails, check that the native app is running and its bind-address and Windows Firewall rules allow Docker Desktop to reach it. Do not disable the firewall or open the ports on your internet router.
 
-## Option B: Docker Desktop Arr Apps
+## Option B: Docker Desktop Arr apps
 
 Download the [Docker-apps Compose file]({{ '/assets/examples/compose.yaml' | relative_url }}) as `compose.yaml` and [env.example]({{ '/assets/examples/env.example' | relative_url }}) as `.env`. Set your manager login in `.env`; leave connection fields blank for Settings.
 
@@ -69,7 +69,7 @@ Create the network once. If `docker network ls` already lists `sonarr-net`, skip
 docker network create sonarr-net
 ```
 
-Follow [Attach Existing Docker Apps]({{ '/installation/#attach-existing-docker-apps' | relative_url }}) to add Sonarr and Prowlarr to this network without replacing their existing configuration. Apply their network changes from each app's own Compose folder. Then start the proxy from **its** folder:
+Follow [Attach existing Docker apps]({{ '/installation/#attach-existing-docker-apps' | relative_url }}) to add Sonarr and Prowlarr to this network without replacing their existing configuration. Apply their network changes from each app's own Compose folder. Then start the proxy from **its** folder:
 
 ```powershell
 docker compose up -d
@@ -85,10 +85,10 @@ Open [the local manager](http://127.0.0.1:8787/manager/) and use:
 
 Use the actual Sonarr/Prowlarr service names if yours differ. Docker containers must not use `127.0.0.1` to contact a different container: that address means themselves.
 
-## Mixed or Remote Setups
+## Mixed or remote setups
 
 If only one Arr app is native, use `host.docker.internal` for that app and its service name for the Dockerized app. Use the Docker-apps Compose and attach the Dockerized app to `sonarr-net`. The **Proxy base URL** depends on Sonarr: loopback for native Sonarr on this computer, or `sonarr-proxy-manager` for Dockerized Sonarr on the shared network.
 
-For apps on another computer, use their home-network or private-VPN addresses instead. To open this manager from another device, follow [Home Network Access]({{ '/installation/#home-network-access' | relative_url }}).
+For apps on another computer, use their home-network or private-VPN addresses instead. To open this manager from another device, follow [Home network access]({{ '/installation/#home-network-access' | relative_url }}).
 
 Next: [Connect Sonarr and Prowlarr]({{ '/connections/' | relative_url }}).
