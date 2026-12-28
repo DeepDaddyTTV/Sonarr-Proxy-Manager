@@ -83,6 +83,7 @@ _CACHE: Dict[str, Tuple[float, List["Release"]]] = {}
 _CACHE_LOCK = threading.Lock()
 MAX_CACHED_SEARCHES = 500
 _SONARR_SERIES_CACHE: Dict[str, Tuple[float, List[dict]]] = {}
+LIBRARY_TIMEOUT_SECONDS = 30
 
 
 def remember(cache_key: str, releases: List["Release"]) -> None:
@@ -234,34 +235,50 @@ def shortened_title_prefixes(title: str) -> List[str]:
     return prefixes
 
 
-def fetch_sonarr_series() -> List[dict]:
+def fetch_sonarr_series(tvdb_id: str = "") -> List[dict]:
+    """Return one show by TVDB ID, or the whole library, which can be slow to load."""
     if not SONARR_URL or not SONARR_API_KEY:
         return []
 
-    cache_key = f"{SONARR_URL}|series"
+    if tvdb_id and not re.fullmatch(r"[0-9]{1,10}", tvdb_id):
+        return []
+    url = f"{SONARR_URL}/api/v3/series" + (f"?tvdbId={tvdb_id}" if tvdb_id else "")
+    cache_key = url
     cached = _SONARR_SERIES_CACHE.get(cache_key)
     now = time.time()
     if cached and now - cached[0] < CACHE_TTL_SECONDS:
         return cached[1]
 
     request = urllib.request.Request(
-        f"{SONARR_URL}/api/v3/series",
+        url,
         headers={
             "User-Agent": USER_AGENT,
             "X-Api-Key": SONARR_API_KEY,
         },
     )
-    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+    timeout = REQUEST_TIMEOUT_SECONDS if tvdb_id else max(REQUEST_TIMEOUT_SECONDS, LIBRARY_TIMEOUT_SECONDS)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError) as error:
+        if cached is None:
+            raise
+        print(f"sonarr lookup failed: {type(error).__name__}; using the last result", file=sys.stderr)
+        return cached[1]
 
     if not isinstance(payload, list):
         return []
 
+    if tvdb_id:
+        # A server that ignores the filter returns the whole library.
+        payload = [series for series in payload if str(series.get("tvdbId")) == tvdb_id]
     _SONARR_SERIES_CACHE[cache_key] = (now, payload)
     return payload
 
 
-def sonarr_titles_for_identifiers(params: Dict[str, List[str]], season: Optional[str]) -> List[str]:
+def sonarr_titles_for_identifiers(
+    params: Dict[str, List[str]], season: Optional[str], series_list: Optional[List[dict]] = None,
+) -> List[str]:
     tvdb_id = first(params, "tvdbid", "").strip()
     imdb_id = first(params, "imdbid", "").strip().lower()
     season_number = parse_season(season)
@@ -275,11 +292,12 @@ def sonarr_titles_for_identifiers(params: Dict[str, List[str]], season: Optional
     if not tvdb_id and not imdb_id:
         return titles
 
-    try:
-        series_list = fetch_sonarr_series()
-    except Exception as error:
-        print(f"sonarr lookup failed: {error}", file=sys.stderr)
-        return titles
+    if series_list is None:
+        try:
+            series_list = fetch_sonarr_series(tvdb_id)
+        except Exception as error:
+            print(f"sonarr lookup failed: {type(error).__name__}", file=sys.stderr)
+            return titles
 
     for series in series_list:
         series_tvdb = str(series.get("tvdbId") or "").strip()
@@ -303,7 +321,9 @@ def sonarr_titles_for_identifiers(params: Dict[str, List[str]], season: Optional
     return titles
 
 
-def query_bases(params: Dict[str, List[str]], season: Optional[str]) -> List[str]:
+def query_bases(
+    params: Dict[str, List[str]], season: Optional[str], series_list: Optional[List[dict]] = None,
+) -> List[str]:
     bases: List[str] = []
 
     def add(value: str) -> None:
@@ -315,7 +335,7 @@ def query_bases(params: Dict[str, List[str]], season: Optional[str]) -> List[str
     add(query)
 
     if has_identifier(params):
-        for title in sonarr_titles_for_identifiers(params, season):
+        for title in sonarr_titles_for_identifiers(params, season, series_list):
             add(title)
 
     if not bases and not has_identifier(params):

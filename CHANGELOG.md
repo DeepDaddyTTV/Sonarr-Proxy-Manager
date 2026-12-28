@@ -23,6 +23,7 @@
 
 ### Fixed: reliability and security
 
+- Searches by TVDB ID ask Sonarr for that one show instead of the whole library, so a large library no longer makes them time out. If Sonarr is briefly unavailable, the last known result is used.
 - Paging now works. Sonarr no longer receives the same results again on every page.
 - A damaged rules file is backed up before the default rules are used.
 - Syncing recognizes the proxy's own Sonarr entries when Sonarr hides their API key.

@@ -400,7 +400,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
     indexers_provider = getattr(module, "configured_indexers", lambda: [{"id": "nyaa", "name": "Nyaa", "type": "nyaa"}])
     original_first = module.first
     original_parse_season = module.parse_season
-    original_fetch_sonarr_series = getattr(module, "fetch_sonarr_series", lambda: [])
+    original_fetch_sonarr_series = getattr(module, "fetch_sonarr_series", lambda _tvdb_id="": [])
     original_magnet_url = module.Release.magnet_url
     original_preferred_download_url = module.Release.preferred_download_url
     active_feed = ContextVar("proxy_active_feed", default=None)
@@ -726,7 +726,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
     def find_series(tvdb_id: str, imdb_id: str, query: str) -> List[dict]:
         found = []
         wanted = title_key(query)
-        for series in original_fetch_sonarr_series():
+        for series in original_fetch_sonarr_series(tvdb_id):
             if tvdb_id or imdb_id:
                 if tvdb_id and str(series.get("tvdbId", "")) != tvdb_id:
                     continue
@@ -780,7 +780,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
             spelling = next((title for title in series_titles(series) if query and title_key(title) == title_key(query)), None)
             if spelling:
                 params = {**params, "q": [spelling]}
-        queries = original_query_bases(params, season)
+        queries = original_query_bases(params, season, candidates)
         releases = collect(queries, season, episode, series_year, season_titles)
         offset, limit = (int(value) if value.isdigit() else default for value, default in (
             (original_first(params, "offset", ""), 0), (original_first(params, "limit", ""), 100)))

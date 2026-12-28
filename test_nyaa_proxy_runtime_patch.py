@@ -305,13 +305,13 @@ class RuntimeCollectionTests(unittest.TestCase):
             Release=FakeRelease,
             Handler=FakeHandler,
             feed_xml=to_feed,
-            query_bases=lambda _params, _season: ["My Show"],
+            query_bases=lambda _params, _season, _series=None: ["My Show"],
             fetch_nyaa=lambda _query: releases,
             fetch_torznab=lambda *_args: [],
             configured_indexers=lambda: [{"id": "nyaa", "name": "Nyaa"}],
             first=lambda _params, _key, default="": default,
             parse_season=lambda value: int(value) if value and str(value).isdigit() else None,
-            fetch_sonarr_series=lambda: [],
+            fetch_sonarr_series=lambda _tvdb_id="": [],
             caps_xml=lambda: b"",
         )
 
