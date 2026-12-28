@@ -33,6 +33,10 @@ SEASON_RANGE_END = re.compile(
     r"(?ix)\s*(?:[-~+&,]|\bto\b|\band\b)\s*(?:S|Seasons?[ ._-]*)(?P<end>\d{1,2})" + NOT_ALNUM
 )
 PLURAL_SEASON_RANGE_END = re.compile(r"(?ix)\s*(?:[-~+&,]|\bto\b|\band\b)\s*(?P<end>\d{1,2})" + NOT_ALNUM)
+# "S01+2+3" and "S01-02+03" list seasons, but "S01+2 OVAs" does not.
+SEASON_LIST = re.compile(
+    r"(?ix)(?:[-~]\d{1,2})?(?:\+S?\d{1,2})+" + NOT_ALNUM + r"(?!(?:\s|[._-])*(?:OVAs?|OADs?|ONAs?|Movies?|Films?|Specials?|SPs?|Extras?)\b)"
+)
 EPISODE_AFTER_SEASON = re.compile(
     r"(?ix)(?:\s*[-:]\s*(?!(?:1080|1440|2160)(?!\d))|[ ._-]+(?:Episode|Ep|E)[ ._-]*)(?P<start>" + EPISODE_NUMBER + r")"
     r"(?:\s*(?P<separator>[-~])\s*(?P<end>" + EPISODE_NUMBER + r"))?"
@@ -226,6 +230,11 @@ def parse_release_title(
             while following and int(following.group("end")) > (season_end or season):
                 season_end = int(following.group("end"))
                 following = SEASON_RANGE_END.match(cleaned, following.end())
+            listed = SEASON_LIST.match(cleaned, marker.end())
+            if listed:
+                numbers = [season] + [int(value) for value in re.findall(r"\d+", listed.group(0))]
+                if all(first < second for first, second in zip(numbers, numbers[1:])):
+                    season_end = numbers[-1]
             after = None if season_end else EPISODE_AFTER_SEASON.match(cleaned, marker.end())
             if after:
                 episode_start = _episode_number(after.group("start"))

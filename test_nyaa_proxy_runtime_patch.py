@@ -148,6 +148,16 @@ class ProxyFixtureTests(unittest.TestCase):
                 self.assertEqual([parsed.covers_season(season) for season in (0, 1, 2, 3, 4)], [False, True, True, True, False])
                 self.assertEqual(proxy.rewrite_title(title, parsed), title)
 
+    def test_seasons_listed_with_plus_signs_are_a_multi_season_pack(self):
+        for title in ("[Group] Show (S01+2+3) [BDRip]", "Show S01+02+03 + OVA", "Show S01-02+03 [Dual Audio]"):
+            with self.subTest(title=title):
+                parsed = proxy.parse_release_title(title, 2)
+                self.assertEqual((parsed.kind, parsed.season, parsed.season_end), ("pack", 1, 3))
+                self.assertEqual(proxy.rewrite_title(title, parsed, dual_audio=False), title)
+        for title in ("Show S01+2 OVAs", "Show S01 + OVA", "Show S02+01"):
+            with self.subTest(title=title):
+                self.assertIsNone(proxy.parse_release_title(title, 1).season_end)
+
     def test_title_keys_match_the_spelling_sonarr_sends(self):
         for title, sent in (
             ("As a Reincarnated Aristocrat, I'll Use My Appraisal Skill to Rise in the World", "As a Reincarnated Aristocrat Ill Use My Appraisal Skill to Rise in the World"),

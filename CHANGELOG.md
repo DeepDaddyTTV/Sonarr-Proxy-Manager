@@ -14,7 +14,7 @@
 - Anime searches through Prowlarr asked for the season twice, which hid releases labelled "Season 1" or "- 01".
 - `01v2`, `S01E01v2`, `S01E01E02`, `- 01.mkv`, and episode numbers above 999 are now recognized. The `v2` label is kept for Sonarr.
 - A resolution after the season, as in `Show - S01 - 1080p`, is no longer read as an episode number.
-- Multi-season packs such as `S01-S03` now appear in searches for every season they contain.
+- Multi-season packs such as `S01-S03` and `S01+2+3` now appear in searches for every season they contain.
 
 ### Fixed: wrong results
 
