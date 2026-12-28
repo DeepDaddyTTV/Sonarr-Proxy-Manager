@@ -245,7 +245,7 @@ def feed_rule_path(feed_id: str) -> Path:
 
 
 def read_feed_rules(feed_id: str) -> dict:
-    feed = next((value for value in INTEGRATIONS.feeds() if value["id"] == feed_id), None)
+    feed = next((value for value in INTEGRATIONS.effective()["feeds"] if value["id"] == feed_id), None)
     if feed is None:
         raise ValueError("Feed not found")
     try:
@@ -426,7 +426,7 @@ def install_manager_routes() -> None:
                 INTEGRATIONS.discover()
             except (ValueError, OSError):
                 print("Prowlarr startup discovery failed; retry discovery in the manager.")
-    for feed in INTEGRATIONS.feeds():
+    for feed in INTEGRATIONS.effective()["feeds"]:
         target = feed_rule_path(feed["id"])
         if not target.exists():
             atomic_json(target, read_feed_rules(feed["id"]))
@@ -525,7 +525,7 @@ def install_manager_routes() -> None:
                 previous_ids = {feed["id"] for feed in INTEGRATIONS.effective()["feeds"]}
                 config = INTEGRATIONS.save_feeds(payload, expected_revision=self.headers.get("If-Match"))
                 archive_removed_feed_rules(previous_ids - {feed["id"] for feed in config})
-                for feed in INTEGRATIONS.feeds():
+                for feed in INTEGRATIONS.effective()["feeds"]:
                     target = feed_rule_path(feed["id"])
                     if not target.exists():
                         atomic_json(target, read_feed_rules(feed["id"]))

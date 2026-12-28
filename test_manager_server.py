@@ -5,9 +5,15 @@ from __future__ import annotations
 import http.client
 import json
 import copy
+import os
+import socket
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
+import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -271,6 +277,36 @@ class ManagerAuthTests(unittest.TestCase):
             self.assertEqual(self.request("PUT", "/manager/api/rules?feed=test-tv", config, cookie=cookie)[0], 200)
             self.assertFalse(any(rule["id"] == "only-tv" for rule in manager_server.RULES_CONFIG["customRules"]))
             self.assertEqual(self.request("GET", "/manager/api/rules?feed=unknown", cookie=cookie)[0], 400)
+
+
+class StartupTests(unittest.TestCase):
+    def test_app_starts_while_sonarr_is_unreachable(self) -> None:
+        with socket.socket() as probe, tempfile.TemporaryDirectory() as folder:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+            probe.close()
+            feeds = [{"id": "nyaa-anime", "name": "Nyaa", "mode": "anime", "sourceIds": ["nyaa"], "enabled": True, "tvCategories": [5040]}]
+            (Path(folder) / "integrations.json").write_text(json.dumps({
+                "connections": {"sonarr": {"url": "http://127.0.0.1:9", "apiKey": "test"}},
+                "routing": {"animeTag": "anime", "tvTag": ""}, "feeds": feeds}), encoding="utf-8")
+            inherited = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
+            process = subprocess.Popen([sys.executable, manager_server.__file__], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={
+                **inherited, "HOST": "127.0.0.1", "PORT": str(port), "RULES_PATH": str(Path(folder) / "custom-rules.json")})
+            try:
+                healthy = False
+                deadline = time.monotonic() + 15
+                while not healthy and process.poll() is None and time.monotonic() < deadline:
+                    try:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as response:
+                            healthy = response.status == 200
+                    except OSError:
+                        time.sleep(0.1)
+                rules_created = (Path(folder) / "feed-rules" / "nyaa-anime.json").exists()
+            finally:
+                process.terminate()
+                output = process.communicate(timeout=5)[0].decode()
+            self.assertTrue(healthy, output)
+            self.assertTrue(rules_created)
 
 
 if __name__ == "__main__":
