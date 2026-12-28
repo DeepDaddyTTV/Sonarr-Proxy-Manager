@@ -324,6 +324,34 @@ class RuntimeCollectionTests(unittest.TestCase):
             seeders=seeders,
         )
 
+    def test_a_different_show_with_the_same_title_words_is_rejected(self):
+        wrong = [
+            "[EMBER] The World's Finest Assassin Gets Reincarnated in Another World as an Aristocrat S01E01 [1080p]",
+            "[SubsPlease] Sekai Saikou no Ansatsusha, Isekai Kizoku ni Tensei suru - 01 (1080p).mkv",
+        ]
+        right = [
+            "[EMBER] As a Reincarnated Aristocrat, I'll Use My Appraisal Skill to Rise in the World S01E01 [1080p]",
+            "[SubsPlease] Tensei Kizoku, Kantei Skill de Nariagaru - 01 (1080p).mkv",
+        ]
+        rules = {"defaults": {}, "customRules": []}
+        module = self.make_module([self.release(title, 1) for title in wrong + right], rules)
+        proxy.install(module, lambda: rules)
+        found = module._proxy_collect(["As a Reincarnated Aristocrat", "Tensei Kizoku"], "1", "1", None)
+        self.assertEqual({item.title for item in found}, set(right))
+
+    def test_title_words_may_be_split_by_numbering_and_small_words(self):
+        for release, title in (
+            ("Attack on Titan S04 The Final Season - 05 [1080p]", "Attack on Titan: The Final Season"),
+            ("Spice and Wolf (2024) - Merchant Meets the Wise Wolf - 01", "Spice & Wolf: Merchant Meets the Wise Wolf"),
+            ("[Group] Mob Psycho 100 II - 01", "Mob Psycho 100"),
+            ("Bleach.S17E01.Thousand-Year.Blood.War.1080p", "Bleach: Thousand-Year Blood War"),
+            ("[Group] Re Zero kara Hajimeru (Re:ZERO -Starting Life in Another World-) - 01", "Re:ZERO -Starting Life in Another World-"),
+            ("Marvels.Agents.of.S.H.I.E.L.D.S01E01", "Marvel's Agents of S.H.I.E.L.D."),
+        ):
+            with self.subTest(release=release):
+                self.assertTrue(proxy.contains_title(release, title))
+        self.assertFalse(proxy.contains_title("Titan Attack - 01", "Attack on Titan"))
+
     def test_episode_and_season_scans_stay_separate(self):
         releases = [
             self.release("[Judas] My Show S01", 100),

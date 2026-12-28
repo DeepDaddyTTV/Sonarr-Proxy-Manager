@@ -75,6 +75,7 @@ ACCENTS = re.compile("[\u0300-\u036f]")
 CONTRACTIONS = frozenset("ill im ive id dont doesnt didnt cant couldnt wont wouldnt isnt arent wasnt youre youll theyre thats lets".split())
 STOP_WORDS = frozenset("a an and as at for from in of on the to with".split())
 MAX_SEARCH_WORDS = 8
+NUMBERING_WORD = re.compile(r"\d+(?:st|nd|rd|th)?|s\d+(?:e\d+)*|ep?\d+|\d+x\d+|seasons?|episode|ep|part")
 
 
 def _strip_accents(text: str) -> str:
@@ -88,10 +89,37 @@ def title_key(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", _strip_accents(text).casefold()))
 
 
-def release_words(text: str) -> set:
+def release_words(text: str) -> List[str]:
     text = APOSTROPHES.sub("", text).replace("&", " and ")
     text = re.sub(r"(?<![^\W_])(?:[^\W\d_]\.){2,}", lambda match: match.group(0).replace(".", "") + " ", text)
-    return set(re.findall(r"[a-z0-9]+", _strip_accents(text).casefold()))
+    return re.findall(r"[a-z0-9]+", _strip_accents(text).casefold())
+
+
+def contains_title(release_title: str, title: str) -> bool:
+    """Look for the first meaningful title words next to each other and in order.
+
+    Different shows can share the same words, so finding them anywhere is not enough.
+    Small words may differ, and a season, episode, or year may sit between title words.
+    """
+    def meaningful(words: Iterable[str]) -> List[str]:
+        return [word for word in words if word not in STOP_WORDS and len(word) > 1]
+
+    anchors = meaningful(re.findall(r"[a-z0-9]+", title_key(title)))[:3]
+    if not anchors:
+        return True
+    words = meaningful(release_words(release_title))
+    for start, word in enumerate(words):
+        if word != anchors[0]:
+            continue
+        remaining = anchors[1:]
+        for following in words[start + 1:]:
+            if remaining and following == remaining[0]:
+                remaining = remaining[1:]
+            elif not remaining or not NUMBERING_WORD.fullmatch(following):
+                break
+        if not remaining:
+            return True
+    return False
 
 
 def plain_query(text: str) -> str:
@@ -426,11 +454,6 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
     def default_enabled(rule_id: str) -> bool:
         return current_rules().get("defaults", {}).get(rule_id, {}).get("enabled", True)
 
-    def matches_series(release: object, query: str) -> bool:
-        anchors = [word for word in re.findall(r"[a-z0-9]+", title_key(query)) if word not in STOP_WORDS and len(word) > 1][:3]
-        words = release_words(release.normalized_title)
-        return all(word in words for word in anchors)
-
     def fetch_all(requests: List[tuple], deadline: float) -> List[tuple]:
         """Run (source, term, season, episode) requests in parallel, in a stable order."""
         params = request_parameters.get()
@@ -554,7 +577,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
                 try:
                     if getattr(release, "indexer_id", source["id"]) != source["id"]:
                         release = replace(release, indexer_id=source["id"], indexer_name=source["name"])
-                    if check_series and not matches_series(release, query):
+                    if check_series and not contains_title(release.normalized_title, query):
                         continue
                     if feed:
                         categories = set(str(value) for value in getattr(release, "categories", ()) or (getattr(release, "category_id", ""),))
@@ -568,7 +591,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
                         1 if absolute_search else requested_season,
                         strip_year=strip_year,
                         infer_season=absolute_search or requested_season == 1 or (
-                            query_key in season_titles and set(re.findall(r"[a-z0-9]+", query_key)) <= release_words(release.title)
+                            query_key in season_titles and set(re.findall(r"[a-z0-9]+", query_key)) <= set(release_words(release.title))
                         ),
                     )
                     if daily_date and default_enabled("episode-isolation"):

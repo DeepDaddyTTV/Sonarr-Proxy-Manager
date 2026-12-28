@@ -19,6 +19,7 @@
 ### Fixed: wrong results
 
 - A release that names no season was renamed to whichever season was requested, so a search for S02E01 could return season 1's first episode. Such releases now count as season 1, unless their name matches an alternate title that Sonarr links to the requested season.
+- A different show whose title shares the same words is no longer included. For example, a short title such as "As a Reincarnated Aristocrat" also returned *The World's Finest Assassin Gets Reincarnated in Another World as an Aristocrat*. The title words must now appear together and in order.
 - Single `v2` episodes, multi-episode files, and recap episodes no longer appear as season packs.
 
 ### Fixed: reliability and security
