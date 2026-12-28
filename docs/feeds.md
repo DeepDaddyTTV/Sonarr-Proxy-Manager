@@ -49,6 +49,8 @@ Anime means shows with the anime tag from [Settings / Series routing]({{ '/routi
 
 Titles, NZB links, and usenet details are passed on unchanged. Built-in rules do not apply to usenet feeds. Custom rules do.
 
+**Use one feed per indexer when results run high.** Sonarr reads at most 1,000 results from each entry. Several large indexers in one feed can pass that for a long TV season, and Sonarr then misses the rest.
+
 **Avoid searching twice.** Sonarr still searches the indexer entries that Prowlarr added. For each indexer in the usenet feed, open its original entry in Sonarr and turn off **Automatic Search** and **Interactive Search**. Leave **RSS** on there, because the proxy entry does not use it. If Prowlarr uses **Full Sync**, it can turn those switches back on. In that case give the indexer a **Sync Profile** in Prowlarr with only RSS enabled.
 
 <figure><a href="{{ '/assets/screenshots/proxy-usenet-feed.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/proxy-usenet-feed.jpg' | relative_url }}" alt="Usenet feed editor with both season options on and three indexers selected" /></a><figcaption>One usenet feed can hold several indexers. Sample data.</figcaption></figure>
