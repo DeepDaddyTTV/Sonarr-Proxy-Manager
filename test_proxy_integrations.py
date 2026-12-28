@@ -492,6 +492,22 @@ class UpstreamRequestTests(unittest.TestCase):
             self.assertEqual(proxy.fetch_sonarr_series(), new)
         self.assertEqual(requests, [url])
 
+    def test_slow_tracker_gets_more_time_than_other_requests(self):
+        import nyaa_season_proxy as proxy
+        source = {"id": "lime-slow", "name": "Lime", "type": "torznab", "url": "http://prowlarr/22/api",
+                  "api_key": "test-key", "categories": []}
+        waits = []
+
+        def respond(_request, timeout):
+            waits.append(timeout)
+            return io.BytesIO(b"<rss><channel /></rss>")
+
+        with patch.multiple(proxy, REQUEST_TIMEOUT_SECONDS=10, TORZNAB_TIMEOUT_SECONDS=40, _CACHE={}), \
+                patch.object(proxy, "configured_indexers", return_value=[source]), patch("urllib.request.urlopen", side_effect=respond):
+            proxy.fetch_torznab("Example Show", "lime-slow")
+            proxy.fetch_nyaa("Example Show")
+        self.assertEqual(waits, [40, 10])
+
     def test_search_cache_drops_expired_and_oldest_entries(self):
         import nyaa_season_proxy as proxy
         with patch.object(proxy, "_CACHE", {"expired": (0, [])}), patch.object(proxy, "MAX_CACHED_SEARCHES", 2):

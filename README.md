@@ -462,7 +462,8 @@ Environment variables (defaults apply when omitted):
 | `AUTH_PASSWORD` | unset | Manager sign-in password; configure with `AUTH_USERNAME`. |
 | `AUTH_COOKIE_SECURE` | `false` | Set `true` when accessing the manager over HTTPS. |
 | `CACHE_TTL_SECONDS` | `300` | Cache duration for indexer and Sonarr responses. An expired copy of the Sonarr library is refreshed in the background. |
-| `REQUEST_TIMEOUT_SECONDS` | `20` | Outbound request timeout. Searches cap it at 10 seconds per request. |
+| `REQUEST_TIMEOUT_SECONDS` | `20` | Time limit for requests to Nyaa and Sonarr. Searches cap it at 10 seconds per request. |
+| `TORZNAB_TIMEOUT_SECONDS` | `40` | Time limit for one request to Prowlarr, Jackett, or another Torznab source. Some trackers need 30 seconds for a text search. `SEARCH_TIMEOUT_SECONDS` still limits the whole search. |
 | `SEARCH_TIMEOUT_SECONDS` | `45` | Total time for one search. Results found by then are returned. Keep it below Sonarr's 100-second limit. |
 | `SONARR_CONFIG_PATH` | `/app/sonarr_proxy_config.json` | Optional legacy JSON configuration file path. |
 

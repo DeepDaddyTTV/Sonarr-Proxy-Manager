@@ -26,6 +26,7 @@
 
 - Searches by TVDB ID ask Sonarr for that one show instead of the whole library, so a large library no longer makes them time out. If Sonarr is briefly unavailable, the last known result is used.
 - The app starts when Sonarr is unavailable. With tag routing set up, it used to stop and restart until Sonarr answered.
+- Slow trackers in Prowlarr, such as LimeTorrents, get up to 40 seconds to answer. The proxy used to stop waiting after 10, so their feeds failed Sonarr's test. `TORZNAB_TIMEOUT_SECONDS` changes this limit.
 - Paging now works. Sonarr no longer receives the same results again on every page.
 - A damaged rules file is backed up before the default rules are used.
 - Syncing recognizes the proxy's own Sonarr entries when Sonarr hides their API key.

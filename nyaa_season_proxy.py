@@ -62,6 +62,8 @@ SONARR_URL = os.environ.get("SONARR_URL", LOCAL_CONFIG.get("sonarr_url", "")).rs
 SONARR_API_KEY = os.environ.get("SONARR_API_KEY", LOCAL_CONFIG.get("sonarr_api_key", ""))
 CACHE_TTL_SECONDS = int(os.environ.get("CACHE_TTL_SECONDS", "300"))
 REQUEST_TIMEOUT_SECONDS = int(os.environ.get("REQUEST_TIMEOUT_SECONDS", "20"))
+# Prowlarr and Jackett can need half a minute for a text search on a slow tracker.
+TORZNAB_TIMEOUT_SECONDS = int(os.environ.get("TORZNAB_TIMEOUT_SECONDS", "40"))
 USER_AGENT = os.environ.get(
     "USER_AGENT",
     "sonarr-proxy-manager/1.0",
@@ -573,7 +575,7 @@ def fetch_torznab(query: str, indexer_id: str, season: Optional[str] = None, epi
     ]
     url = urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(existing_query + parameters)))
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+    with urllib.request.urlopen(request, timeout=TORZNAB_TIMEOUT_SECONDS) as response:
         payload = response.read()
 
     root = ET.fromstring(payload)
