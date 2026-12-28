@@ -1,6 +1,19 @@
-# Sonarr Proxy Manager
+<div align="center">
 
-[Project guide / wiki](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/) · [Buy Me a Coffee](https://buymeacoffee.com/deepdaddyttv)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/brand/readme-header-light.png"/>
+  <img src="assets/brand/readme-header.png" alt="Sonarr Proxy Manager" width="440"/>
+</picture>
+
+**Separate anime and TV search feeds for Sonarr, each with its own rules**
+
+[![Wiki](https://img.shields.io/badge/wiki-project%20guide-f0b574?labelColor=1e2020)](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-f0b574?labelColor=1e2020)](LICENSE)
+[![Build](https://img.shields.io/github/actions/workflow/status/DeepDaddyTTV/Sonarr-Proxy-Manager/publish-dev.yml?branch=stable&label=build&labelColor=1e2020)](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/actions/workflows/publish-dev.yml)
+[![Image](https://img.shields.io/badge/image-GHCR-f0b574?labelColor=1e2020)](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/pkgs/container/sonarr-proxy-manager)
+[![Buy Me a Coffee](https://img.shields.io/badge/support-Buy%20Me%20a%20Coffee-f0b574?labelColor=1e2020&logo=buymeacoffee&logoColor=f0b574)](https://buymeacoffee.com/deepdaddyttv)
+
+</div>
 
 Sonarr Proxy Manager is a Dockerized Torznab proxy for Sonarr. Connect Prowlarr with its API key, select upstream indexers, and publish separate Anime or TV feeds with independent rules. Your existing Prowlarr-to-Sonarr connection keeps working normally. Usenet indexers from Prowlarr can have their own feed. Nyaa is also available directly, and additional Torznab sources can be configured in Compose.
 
@@ -529,6 +542,14 @@ image: ghcr.io/deepdaddyttv/sonarr-proxy-manager:build-42
 ```
 
 Replace `42` with the successful build's run number, then run `docker compose pull sonarr-proxy-manager && docker compose up -d sonarr-proxy-manager`.
+
+## Support
+
+Before opening an issue, check the [Troubleshooting](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/troubleshooting/) page. Bug reports and feature requests go in [GitHub Issues](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/issues).
+
+If Sonarr Proxy Manager has been useful, you can support the project here:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-f0b574?style=for-the-badge&logo=buymeacoffee&logoColor=21190e)](https://buymeacoffee.com/deepdaddyttv)
 
 ## License
 
