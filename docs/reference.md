@@ -21,7 +21,7 @@ Omit `ep` for season searches. Daily shows use the year as `season` and `month/d
 The examples below describe legacy `/api` and abbreviated Anime output. Anime virtual feeds use the same item transformations. IDs, dates, hashes and sizes are illustrative; TV profiles do not add Japanese/English by default.
 
 {% capture project_readme %}{% include_relative README.md %}{% endcapture %}
-{{ project_readme | split: "## Torznab Requests and XML Examples" | last | split: "## AI / MCP Integration" | first }}
+{{ project_readme | split: "## Torznab requests and XML examples" | last | split: "## AI / MCP integration" | first }}
 
 Manager configuration responses include an `ETag` revision. A client can send that value as `If-Match` on a PUT to rules, feeds, or settings; a stale revision returns HTTP `409` without saving. The [MCP client]({{ '/mcp/' | relative_url }}) requires revisions for rule/feed edits. The browser manager sends it too, and loads the latest version when a save is rejected. The header is optional for other clients.
 
