@@ -9,7 +9,7 @@ A **feed** is an entry Sonarr searches through the proxy. You choose which index
 
 ## Discover sources
 
-Add and test each tracker in Prowlarr first. After saving proxy Settings, choose **Proxy feeds / Discover Prowlarr indexers**. Discovery imports enabled searchable torrent indexers and skips proxy entries to prevent loops. It does not change Prowlarr.
+Add and test each tracker in Prowlarr first. After saving proxy Settings, choose **Proxy feeds / Discover Prowlarr indexers**. Discovery imports enabled searchable torrent and usenet indexers and skips proxy entries to prevent loops. It does not change Prowlarr.
 
 <figure><a href="{{ '/assets/screenshots/prowlarr-indexers.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/prowlarr-indexers.jpg' | relative_url }}" alt="Full Prowlarr indexer list with demo Nyaa and LimeTorrents sources" /></a><figcaption>Real Prowlarr interface with synthetic data. Tracker categories describe capabilities; your proxy feed chooses its search lane.</figcaption></figure>
 
@@ -30,6 +30,28 @@ Repeated sync updates manager-owned entries without duplicates. Disable a feed a
 The built-in **Nyaa** source asks Nyaa directly, so it is faster than **Nyaa.si** through Prowlarr, which spaces out its requests. It also keeps Nyaa's own titles: with Prowlarr's *Sonarr compatibility* option on, batches that name no season can arrive labelled `S01`. Built-in Nyaa answers anime searches only.
 
 To switch an existing feed, edit it, select **Nyaa** instead of **Nyaa.si**, and save. No sync is needed. Custom rules limited to **Nyaa.si** need their **Indexer** changed too.
+
+## Usenet indexers
+
+A usenet feed searches indexers such as altHUB or NZBgeek through Prowlarr. It shortens season searches, where some indexers return hundreds of releases that Sonarr then has to check one by one.
+
+1. Select **Discover Prowlarr indexers**, then **Add feed**.
+2. Set **Feed type** to **Usenet**. A feed holds torrents or usenet, not both, and its type cannot be changed later.
+3. Choose the season options and the indexers, then save.
+4. Select **Sync feeds to Sonarr**. The feed appears as a **Newznab** entry with no tags, so every show uses it.
+
+| Option | What it does |
+| --- | --- |
+| Skip anime season searches | Returns nothing when Sonarr searches a whole season of an anime. Anime episode searches and all TV searches still run. |
+| Remove results from other seasons | For indexers that ignore the requested season. Titles that name no season stay, and so do packs that include the requested one. |
+
+Anime means shows with the anime tag from [Settings / Series routing]({{ '/routing/' | relative_url }}). When no tag is set, it means shows with **Series Type = Anime**. A show that Sonarr does not know, or a search made while Sonarr is unavailable, counts as TV.
+
+Titles, NZB links, and usenet details are passed on unchanged. Built-in rules do not apply to usenet feeds. Custom rules do.
+
+**Avoid searching twice.** Sonarr still searches the indexer entries that Prowlarr added. For each indexer in the usenet feed, open its original entry in Sonarr and turn off **Automatic Search** and **Interactive Search**. Leave **RSS** on there, because the proxy entry does not use it. If Prowlarr uses **Full Sync**, it can turn those switches back on. In that case give the indexer a **Sync Profile** in Prowlarr with only RSS enabled.
+
+<figure><a href="{{ '/assets/screenshots/proxy-usenet-feed.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/proxy-usenet-feed.jpg' | relative_url }}" alt="Usenet feed editor with both season options on and three indexers selected" /></a><figcaption>One usenet feed can hold several indexers. Sample data.</figcaption></figure>
 
 ## Verify in Sonarr
 
@@ -57,6 +79,8 @@ For manual setup choose **Settings / Indexers / Add / Torznab / Custom**. **Show
 Do not append API Path to URL as well. New feeds always require a key. Generated keys are sent directly by **Sync feeds to Sonarr**; for manual setup set a known key privately in Settings or `PROXY_API_KEY`. Then **Test / Save**. The screenshot key is not usable.
 
 <figure><a href="{{ '/assets/screenshots/sonarr-torznab.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/sonarr-torznab.jpg' | relative_url }}" alt="Real Sonarr Torznab editor with synthetic URL and per-feed API Path" /></a><figcaption>Advanced settings can scroll independently of the page. See Routing for tag/category details.</figcaption></figure>
+
+For a usenet feed choose **Newznab / Custom** instead, with the same URL and API Path form. Use `5000` and `5070` as Categories, `5070` as Anime Categories, and no tags.
 
 ## Remove a feed
 

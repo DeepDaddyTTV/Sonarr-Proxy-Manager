@@ -11,6 +11,8 @@ Open **Proxy feeds / Edit rules** or the **Rule profile** picker. A rule in `lim
 
 ## Built-in rules
 
+Built-in rules apply to torrent feeds. Usenet feeds use custom rules only; their [season options]({{ '/feeds/#usenet-indexers' | relative_url }}) are in **Edit feed**.
+
 All eight start **locked**, not permanently immutable. Click the lock icon to unlock first, then edit/toggle. Lock again when finished. Unlocking changes available settings, not the built-in algorithm.
 
 | Built-in | Behavior |

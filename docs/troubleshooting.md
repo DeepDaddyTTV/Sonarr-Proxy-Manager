@@ -11,7 +11,7 @@ Save Settings first. Check base URL, API key, and reachability **from the proxy 
 
 ## Source not discovered
 
-Test it in Prowlarr: it must be enabled, searchable, and torrent-based. Save the connection and discover again. Proxy entries are skipped to avoid recursion. Discovery alone does not add sources to feeds or the legacy endpoint.
+Test it in Prowlarr: it must be enabled and searchable. After updating from a version without usenet feeds, discover again to see usenet indexers. The feed editor lists only indexers that match the feed type. Save the connection and discover again. Proxy entries are skipped to avoid recursion. Discovery alone does not add sources to feeds or the legacy endpoint.
 
 ## Standard anime uses the wrong feed
 
@@ -28,6 +28,10 @@ Verify the result's indexer and feed profile. Episode/season isolation built-ins
 Check selected sources, feed enable state, request categories, tags, and custom exclusions. Disable a feed and sync to disable its Sonarr entry. Rediscover after Prowlarr source changes. Environment-declared feeds remain read-only until `PROXY_FEEDS_JSON` is removed and the container recreated.
 
 Sonarr reports the proxy as unavailable when every selected source fails, instead of showing an empty search. Look for `fetch failed` in the container log; it names the source.
+
+## A usenet feed returns nothing for a season
+
+If the show is anime, **Skip anime season searches** is on. Search a single episode, or turn the option off in **Edit feed**. For a TV show, check that it does not have the anime tag in Sonarr.
 
 ## A show is missing under its Japanese title
 

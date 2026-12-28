@@ -18,7 +18,7 @@ The MCP code and Docker image are public; your manager, credentials, and configu
 | `set_rule_lock`, `update_builtin_rule` | Unlock/relock a rule and edit built-in settings, not the underlying algorithm |
 | `delete_custom_rule`, `replace_rules` | Delete one unlocked custom rule or import a complete rule profile |
 | `set_connection`, `set_routing_tags` | Change saved URLs, keys, and existing Anime/TV tag labels |
-| `put_feed`, `discover_prowlarr_indexers` | Create/edit feeds and refresh the proxy's saved upstream list |
+| `put_feed`, `discover_prowlarr_indexers` | Create/edit torrent or usenet feeds, including the usenet season options, and refresh the proxy's saved upstream list |
 | `delete_feed` | Remove one feed; the next sync disables its Sonarr entry |
 | `test_connection`, `sync_feeds_to_sonarr` | Test saved Arr connections and explicitly synchronize owned Sonarr indexers |
 
