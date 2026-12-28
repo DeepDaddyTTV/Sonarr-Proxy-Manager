@@ -37,6 +37,7 @@ Legacy/Anime defaults enable all eight. New TV/both profiles disable year stripp
 | `Show S01-S03` | A pack that appears in searches for seasons 1, 2, and 3 |
 | `Show S01E01-E12` | A season 1 pack. A range needs at least 10 episodes, or a word such as `Batch` or `Complete` |
 | `Show S01E01-E03`, `Show S01E01E02` | A partial range, left out of both search types |
+| `Show (01-12) [Batch]` | A pack with no season. It appears in every season search with its title unchanged, and Sonarr decides whether it fits |
 | `Show S01 - 1080p` | A pack; a resolution is not an episode number |
 
 A title that names no season can also match a later season if it contains an alternate title that Sonarr links to that season.

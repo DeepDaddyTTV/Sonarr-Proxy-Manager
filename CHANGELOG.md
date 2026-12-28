@@ -42,6 +42,7 @@
 ### Faster
 
 - The Sonarr library loads in the background when the app starts, and later refreshes no longer hold up a search. With a large library, a search by title could wait more than 30 seconds for it.
+- When Nyaa has more releases than fit on one page, the proxy asks for several season or episode spellings at once. It used to send up to 12 separate searches per title. Batches that name no season, such as `(01-12) [Batch]`, are found more often.
 - The proxy searches the title first and sends narrower queries only when a source returns a full page. Most searches need one request per title and source, where they used to need up to 12.
 - Sources and titles are searched in parallel, with at most two requests at a time per source.
 - Rules are loaded once per search instead of several times per release.

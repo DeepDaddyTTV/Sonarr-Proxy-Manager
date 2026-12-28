@@ -352,6 +352,32 @@ class RuntimeCollectionTests(unittest.TestCase):
                 self.assertTrue(proxy.contains_title(release, title))
         self.assertFalse(proxy.contains_title("Titan Attack - 01", "Attack on Titan"))
 
+    def test_full_nyaa_page_is_narrowed_with_combined_searches(self):
+        page = [self.release(f"[Group {number}] My Show S02E09", number) for number in range(75)]
+        pack, single = self.release("[Judas] My Show S01", 1), self.release("[Judas] My Show S01E02", 1)
+        season_terms = ["My Show (S01|S1) -S01E*", "My Show (Batch|Complete|S01E01)", "My Show ((Season 1)|(1st Season)) -S01E*"]
+        episode_term = "My Show (S01E02|1x02|E02|02)"
+        rules = {"defaults": {}, "customRules": []}
+        for episode, narrow_page, wanted, expected in (
+            (None, [pack], pack, season_terms),
+            (None, page + [pack], pack, season_terms + ["My Show Season 1", "My Show Season 01", "My Show S01", "My Show S1"]),
+            ("2", [single], single, [episode_term]),
+            ("2", page + [single], single, [episode_term, "My Show S01E02", "My Show 02", "My Show E02"]),
+        ):
+            with self.subTest(episode=episode, results=len(narrow_page)):
+                module = self.make_module([], rules)
+                searched = []
+
+                def fetch(query):
+                    searched.append(query)
+                    return page if query == "My Show" else narrow_page
+
+                module.fetch_nyaa = fetch
+                proxy.install(module, lambda: rules)
+                found = module._proxy_collect(["My Show"], "1", episode, None)
+                self.assertEqual([item.title for item in found], [wanted.title])
+                self.assertCountEqual(searched, ["My Show", *expected])
+
     def test_episode_and_season_scans_stay_separate(self):
         releases = [
             self.release("[Judas] My Show S01", 100),

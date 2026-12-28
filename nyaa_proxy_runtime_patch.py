@@ -414,6 +414,23 @@ def search_variants(
     return values[:12]
 
 
+def nyaa_narrow_terms(query: str, season: Optional[int], episode: Optional[int]) -> List[str]:
+    """Ask Nyaa for several ways of writing a season or episode in one search."""
+    if episode is not None:
+        number = 1 if season is None else season
+        return [f"{query} (S{number:02d}E{episode:02d}|{number}x{episode:02d}|E{episode:02d}|{episode:02d})"]
+    if season is None:
+        return []
+    suffix = "th" if season % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(season % 10, "th")
+    token = f"S{season:02d}"
+    # Nyaa also finds S01E05 when asked for S01, so single episodes would fill the page.
+    return [
+        f"{query} ({token}|S{season}) -{token}E*",
+        f"{query} (Batch|Complete|{token}E01)",
+        f"{query} ((Season {season})|({season}{suffix} Season)) -{token}E*",
+    ]
+
+
 def install(module: object, rules_provider: Optional[Callable[[], dict]] = None, *,
             feeds_provider=None, feed_rules_provider=None, legacy_sources_provider=None,
             feed_key_provider=None) -> None:
@@ -556,16 +573,33 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
         # The title alone already covers every longer query. Narrow it only when
         # the tracker's page was full, or when a tracker may need structured input.
         follow_up: List[tuple] = []
+        combined: List[tuple] = []
+        combined_titles: Dict[str, str] = {}
         for (source, term, *_rest), found in outcomes:
             if not expand or found is None or (source["id"], term, None, None) not in broad_requests or _rest != [None, None]:
                 continue
             query = titles[(source["id"], term, None, None)]
+            if is_nyaa(source) and is_full(source, found):
+                narrow_terms = nyaa_narrow_terms(term, requested_season, requested_episode)
+                for narrowed in narrow_terms:
+                    plan(combined, source, narrowed, query, structured=False)
+                    combined_titles[narrowed] = term
+                if narrow_terms:
+                    continue
             if is_full(source, found):
                 for variant in search_variants(term, requested_season, requested_episode, series_year):
                     plan(follow_up, source, variant, query, structured=False)
             if anime_request and not is_nyaa(source) and (not found or is_full(source, found)):
                 for variant in structured_terms(query):
                     plan(follow_up, source, variant, query, structured=True)
+        narrowed_outcomes = fetch_all(combined, deadline)
+        outcomes += narrowed_outcomes
+        # Search each spelling separately only when a combined search overflows.
+        for (source, narrowed, *_rest), found in narrowed_outcomes:
+            if found is None or is_full(source, found):
+                term = combined_titles[narrowed]
+                for variant in search_variants(term, requested_season, requested_episode, series_year):
+                    plan(follow_up, source, variant, titles[(source["id"], narrowed, None, None)], structured=False)
         outcomes += fetch_all(follow_up, deadline)
         if outcomes and all(found is None for _request, found in outcomes):
             raise UpstreamUnavailable
