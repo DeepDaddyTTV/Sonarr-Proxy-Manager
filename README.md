@@ -121,7 +121,7 @@ Start the service with `docker compose up -d`. The manager is available locally 
 3. Enter the **Proxy base URL** reachable from Sonarr, for example `http://sonarr-proxy-manager:8787` on a shared network. It is a network address, not an instruction to expose the manager publicly.
 4. Save settings, then test the saved connections. Empty API-key inputs preserve saved keys. Nonempty environment values take precedence and are read-only in the UI.
 5. Open **Proxy feeds** and select **Discover Prowlarr indexers**. Discovery imports enabled searchable torrent indexers; it excludes this manager's feeds and legacy Nyaa Season Proxy entries to avoid recursive requests. No Prowlarr indexer or application is modified.
-6. Add `Sonarr Proxy Nyaa`, select **Anime only**, and select the discovered Nyaa source. Add `Sonarr Proxy Lime`, select **TV only**, and select LimeTorrents. One feed can select several upstreams if they should share a rule profile.
+6. Add `Sonarr Proxy Nyaa`, select **Anime only**, and select the built-in **Nyaa** source, which is faster than Nyaa through Prowlarr. Add `Sonarr Proxy Lime`, select **TV only**, and select LimeTorrents. One feed can select several upstreams if they should share a rule profile.
 7. Use **Edit rules** on each feed. Built-in anime settings are cloned once from your existing configuration. New TV/both profiles start with anime normalization, query expansion, year stripping, and Japanese/English annotation disabled. Unlock a built-in before changing its enabled state.
 8. Select **Sync feeds to Sonarr**. Registration creates or updates only entries owned by this manager. It is explicit, not automatic: startup never writes Sonarr indexers. Repeated syncs update the same entries rather than creating duplicates. Disable a feed and sync again to disable its Sonarr entry; no indexers are deleted.
 
@@ -173,11 +173,11 @@ environment:
   PROXY_API_KEY: ${PROXY_API_KEY:?Set a separate proxy key}
   PROWLARR_DISCOVER_ON_START: "true"
   PROXY_FEEDS_JSON: >-
-    [{"id":"nyaa-anime","name":"Sonarr Proxy Nyaa","mode":"anime","sourceIds":["prowlarr-2"]},
+    [{"id":"nyaa-anime","name":"Sonarr Proxy Nyaa","mode":"anime","sourceIds":["nyaa"]},
      {"id":"lime-tv","name":"Sonarr Proxy Lime","mode":"tv","sourceIds":["prowlarr-22"]}]
 ```
 
-Replace `2` and `22` with your own Prowlarr indexer IDs. They are local IDs, not universal tracker identifiers. `PROXY_FEEDS_JSON` makes feed definitions read-only in the UI; rules remain editable. Remove it if you want to manage feed definitions in the UI. Environment-declared feeds trigger startup discovery by default unless `PROWLARR_DISCOVER_ON_START=false` is explicitly set. If Prowlarr is unavailable, the app starts and retains an existing discovery snapshot; retry discovery when it is available.
+`nyaa` is the built-in source. Replace `22` with your own Prowlarr indexer ID. These are local IDs, not universal tracker identifiers. `PROXY_FEEDS_JSON` makes feed definitions read-only in the UI; rules remain editable. Remove it if you want to manage feed definitions in the UI. Environment-declared feeds trigger startup discovery by default unless `PROWLARR_DISCOVER_ON_START=false` is explicitly set. If Prowlarr is unavailable, the app starts and retains an existing discovery snapshot; retry discovery when it is available.
 
 For a completely manual Sonarr setup, add one custom Torznab entry per feed. Use the proxy base URL, **API Path** `/feeds/<feed-id>/api`, and the proxy feed key. New feed endpoints always require a key; if none was supplied, a persistent one is generated and sent directly by **Sync feeds to Sonarr**. To enter it manually, first set a known key in Settings or `PROXY_API_KEY`. Keep RSS disabled. Use the two category fields from the table above.
 

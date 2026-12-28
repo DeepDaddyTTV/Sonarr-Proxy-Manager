@@ -15,7 +15,7 @@ Add and test each tracker in Prowlarr first. After saving proxy Settings, choose
 
 ## Separate Nyaa and LimeTorrents
 
-1. **Add feed**: name `Sonarr Proxy Nyaa`, ID `nyaa-anime`, **Anime only**, discovered **Nyaa.si** source.
+1. **Add feed**: name `Sonarr Proxy Nyaa`, ID `nyaa-anime`, **Anime only**, built-in **Nyaa** source.
 2. Add `Sonarr Proxy Lime`, ID `lime-tv`, **TV only (Standard / Daily)**, discovered **LimeTorrents** source.
 3. Save each feed. Its ID forms `/feeds/<id>/api` and cannot be changed later.
 4. Select **Edit rules** for the intended feed. Profiles are independent of each other and legacy `/api`.
@@ -26,6 +26,10 @@ Add and test each tracker in Prowlarr first. After saving proxy Settings, choose
 <figure><a href="{{ '/assets/screenshots/proxy-lime-feed.jpg' | relative_url }}"><img src="{{ '/assets/screenshots/proxy-lime-feed.jpg' | relative_url }}" alt="Complete Lime TV feed editor selecting only LimeTorrents" /></a><figcaption>Only LimeTorrents is selected here. Source-specific custom rules can narrow further in a multi-source feed.</figcaption></figure>
 
 Repeated sync updates manager-owned entries without duplicates. Disable a feed and sync to disable its Sonarr entry; nothing is deleted. Feed name/category/enabled changes need another sync. Rule changes do not.
+
+The built-in **Nyaa** source asks Nyaa directly, so it is faster than **Nyaa.si** through Prowlarr, which spaces out its requests. It also keeps Nyaa's own titles: with Prowlarr's *Sonarr compatibility* option on, batches that name no season can arrive labelled `S01`. Built-in Nyaa answers anime searches only.
+
+To switch an existing feed, edit it, select **Nyaa** instead of **Nyaa.si**, and save. No sync is needed. Custom rules limited to **Nyaa.si** need their **Indexer** changed too.
 
 ## Verify in Sonarr
 
