@@ -313,12 +313,12 @@ Suppose `LimeTorrents via Jackett` is already configured as an upstream in `UPST
 Save the rule. On a Sonarr season search, matching Judas packs from LimeTorrents via Jackett will appear ahead of other accepted releases. A Judas result from Nyaa is unaffected. To apply the preference to every source, choose **All indexers** instead.
 
 <figure>
-  <img src="assets/screenshots/rule-indexer.png" alt="Mimik capture of the custom rule Indexer menu with LimeTorrents via Jackett available alongside Nyaa" />
-  <figcaption>Mimik capture from the local documentation demo. Choose the named Torznab upstream here to scope the rule to that source; no live tracker or private configuration is shown.</figcaption>
+  <img src="assets/screenshots/rule-indexer.png" alt="Custom rule Indexer menu with LimeTorrents via Jackett available alongside Nyaa" />
+  <figcaption>From the documentation demo. Choose the named Torznab upstream here to scope the rule to that source; no live tracker or private configuration is shown.</figcaption>
 </figure>
 
 <figure>
-  <img src="assets/screenshots/rule-library.png" alt="Mimik capture of a saved Judas season-pack preference targeted to LimeTorrents via Jackett" />
+  <img src="assets/screenshots/rule-library.png" alt="Saved Judas season-pack preference targeted to LimeTorrents via Jackett" />
   <figcaption>Saved rule from the same local demo. The summary confirms the Judas title match, season-search scope, and LimeTorrents target; the screenshots use fictional data and no private configuration.</figcaption>
 </figure>
 
