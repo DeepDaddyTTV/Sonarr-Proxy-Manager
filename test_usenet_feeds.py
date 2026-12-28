@@ -163,6 +163,14 @@ class UsenetHTTPTests(unittest.TestCase):
         text_only = dict(usenet_feeds.source_parameters({"tvSearchParams": []}, {"t": "tvsearch", "tvdbid": "100", "season": "2", "ep": "4"}, "Night Shift"))
         self.assertEqual((text_only["t"], text_only["q"]), ("search", "Night Shift S02E04"))
 
+    def test_only_one_show_id_is_sent(self):
+        source = {"tvSearchParams": ["q", "season", "ep", "tvdbId", "imdbId"]}
+        both = dict(usenet_feeds.source_parameters(source, {"t": "tvsearch", "tvdbid": "100", "imdbid": "tt1", "season": "2"}, "Night Shift"))
+        self.assertEqual(both.get("tvdbid"), "100")
+        self.assertNotIn("imdbid", both)
+        imdb_only = dict(usenet_feeds.source_parameters(source, {"t": "tvsearch", "imdbid": "tt1", "season": "2"}, "Night Shift"))
+        self.assertEqual(imdb_only.get("imdbid"), "tt1")
+
     def test_paging_covers_every_result_once(self):
         self.titles_by_source["alt"] = [f"Night.Shift.S02E{number:03d}" for number in range(250)]
         self.titles_by_source["geek"] = ["Night.Shift.S02.720p"]

@@ -46,7 +46,7 @@
 
 ### Added
 
-- Usenet feeds. A feed can now search usenet indexers from Prowlarr, such as altHUB or NZBgeek, and appears in Sonarr as a Newznab entry. Titles, NZB links, and usenet details reach Sonarr unchanged unless a custom rule changes the title. Two options, both on at first, shorten season searches: skip them for anime, and remove results from other seasons when an indexer ignores the season. Anime episode searches and all TV searches still run. Run **Discover Prowlarr indexers** once after updating to see your usenet indexers.
+- Usenet feeds. A feed can now search usenet indexers from Prowlarr, such as altHUB or NZBgeek, and appears in Sonarr as a Newznab entry. Titles, NZB links, and usenet details reach Sonarr unchanged unless a custom rule changes the title. Two options, both on at first, shorten season searches: skip them for anime, and remove results from other seasons when an indexer ignores the season. Anime episode searches and all TV searches still run. Each indexer gets one show ID, because some return far fewer results when they get both the TVDB and IMDb ID. Run **Discover Prowlarr indexers** once after updating to see your usenet indexers.
 - Feeds can be removed in the manager and through MCP (`delete_feed`). The next sync disables their Sonarr entries without deleting them.
 - `SEARCH_TIMEOUT_SECONDS` limits the total time of a search. The default is 45 seconds.
 - `LEGACY_API_REQUIRE_KEY` controls whether the legacy feed needs a key.

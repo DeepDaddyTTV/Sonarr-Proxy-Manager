@@ -52,7 +52,8 @@ def source_parameters(source: dict, params: dict, title: str) -> list[tuple[str,
     if not (query or identifiers):
         return [("t", "tvsearch" if supported else "search"), *common]
 
-    usable = [(key, value) for key, value in identifiers if key in supported]
+    # Some indexers return far fewer results when they get two IDs for one show.
+    usable = [(key, value) for key, value in identifiers if key in supported][:1]
     if not usable:
         query = query or title
         if not query:
