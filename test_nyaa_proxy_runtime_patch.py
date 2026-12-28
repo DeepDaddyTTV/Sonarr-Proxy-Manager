@@ -311,7 +311,7 @@ class RuntimeCollectionTests(unittest.TestCase):
             configured_indexers=lambda: [{"id": "nyaa", "name": "Nyaa"}],
             first=lambda _params, _key, default="": default,
             parse_season=lambda value: int(value) if value and str(value).isdigit() else None,
-            fetch_sonarr_series=lambda _tvdb_id="": [],
+            fetch_sonarr_series=lambda _tvdb_id="", **_options: [],
             caps_xml=lambda: b"",
         )
 

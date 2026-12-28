@@ -428,7 +428,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
     indexers_provider = getattr(module, "configured_indexers", lambda: [{"id": "nyaa", "name": "Nyaa", "type": "nyaa"}])
     original_first = module.first
     original_parse_season = module.parse_season
-    original_fetch_sonarr_series = getattr(module, "fetch_sonarr_series", lambda _tvdb_id="": [])
+    original_fetch_sonarr_series = getattr(module, "fetch_sonarr_series", lambda _tvdb_id="", **_options: [])
     original_magnet_url = module.Release.magnet_url
     original_preferred_download_url = module.Release.preferred_download_url
     active_feed = ContextVar("proxy_active_feed", default=None)
@@ -746,10 +746,10 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
     def series_titles(series: dict) -> List[str]:
         return [series.get("title") or ""] + [value.get("title") or "" for value in series.get("alternateTitles") or []]
 
-    def find_series(tvdb_id: str, imdb_id: str, query: str) -> List[dict]:
+    def find_series(tvdb_id: str, imdb_id: str, query: str, *, fresh: bool = False) -> List[dict]:
         found = []
         wanted = title_key(query)
-        for series in original_fetch_sonarr_series(tvdb_id):
+        for series in original_fetch_sonarr_series(tvdb_id, fresh=fresh):
             if tvdb_id or imdb_id:
                 if tvdb_id and str(series.get("tvdbId", "")) != tvdb_id:
                     continue
@@ -784,7 +784,12 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
                 if feed["mode"] == "tv":
                     return (tv if feed.get("tvTagId") else True) and not anime
                 return anime or tv
-            if not candidates or not all(allowed_series(series) for series in candidates):
+            def allowed(found):
+                return bool(found) and all(allowed_series(series) for series in found)
+            if not allowed(candidates):
+                # The show may have been added or tagged since the library was loaded.
+                candidates = find_series(tvdb_id, imdb_id, query, fresh=True)
+            if not allowed(candidates):
                 self.write_xml(module.feed_xml([], self.absolute_url()))
                 return
         series_year: Optional[int] = None

@@ -27,6 +27,7 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import Future, TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -83,7 +84,10 @@ _CACHE: Dict[str, Tuple[float, List["Release"]]] = {}
 _CACHE_LOCK = threading.Lock()
 MAX_CACHED_SEARCHES = 500
 _SONARR_SERIES_CACHE: Dict[str, Tuple[float, List[dict]]] = {}
-LIBRARY_TIMEOUT_SECONDS = 30
+LIBRARY_TIMEOUT_SECONDS = 90
+LIBRARY_WAIT_SECONDS = 40
+_LIBRARY_LOADS: Dict[Tuple[str, str], Future] = {}
+_LIBRARY_LOCK = threading.Lock()
 
 
 def remember(cache_key: str, releases: List["Release"]) -> None:
@@ -235,25 +239,73 @@ def shortened_title_prefixes(title: str) -> List[str]:
     return prefixes
 
 
-def fetch_sonarr_series(tvdb_id: str = "") -> List[dict]:
-    """Return one show by TVDB ID, or the whole library, which can be slow to load."""
+def fetch_sonarr_series(tvdb_id: str = "", *, fresh: bool = False) -> List[dict]:
+    """Return one show by TVDB ID, or the whole library.
+
+    A large library can take Sonarr half a minute to send. An expired copy is
+    returned at once and replaced in the background, unless fresh is set.
+    """
     if not SONARR_URL or not SONARR_API_KEY:
         return []
 
     if tvdb_id and not re.fullmatch(r"[0-9]{1,10}", tvdb_id):
         return []
     url = f"{SONARR_URL}/api/v3/series" + (f"?tvdbId={tvdb_id}" if tvdb_id else "")
-    cache_key = url
-    cached = _SONARR_SERIES_CACHE.get(cache_key)
-    now = time.time()
-    if cached and now - cached[0] < CACHE_TTL_SECONDS:
+    cached = _SONARR_SERIES_CACHE.get(url)
+    if cached and time.time() - cached[0] < CACHE_TTL_SECONDS:
         return cached[1]
+    if tvdb_id:
+        return load_sonarr_series(url, SONARR_API_KEY, tvdb_id)
 
+    load = start_library_load(url, SONARR_API_KEY)
+    if cached and not fresh:
+        return cached[1]
+    try:
+        return load.result(timeout=LIBRARY_WAIT_SECONDS)
+    except FutureTimeout:
+        if cached:
+            return cached[1]
+        raise TimeoutError("Sonarr is still sending its library") from None
+
+
+def preload_sonarr_library() -> None:
+    """Load the library before the first search needs it."""
+    if SONARR_URL and SONARR_API_KEY:
+        start_library_load(f"{SONARR_URL}/api/v3/series", SONARR_API_KEY)
+
+
+def start_library_load(url: str, api_key: str) -> Future:
+    """Load the library in the background, sharing a load that is already running."""
+    key = (url, api_key)
+    with _LIBRARY_LOCK:
+        if key in _LIBRARY_LOADS:
+            return _LIBRARY_LOADS[key]
+        load = _LIBRARY_LOADS[key] = Future()
+
+    def run_load() -> None:
+        try:
+            result, failure = load_sonarr_series(url, api_key), None
+        except Exception as error:
+            result, failure = None, error
+            print(f"sonarr library load failed: {type(error).__name__}", file=sys.stderr)
+        with _LIBRARY_LOCK:
+            _LIBRARY_LOADS.pop(key, None)
+        if failure:
+            load.set_exception(failure)
+        else:
+            load.set_result(result)
+
+    threading.Thread(target=run_load, name="sonarr-library", daemon=True).start()
+    return load
+
+
+def load_sonarr_series(url: str, api_key: str, tvdb_id: str = "") -> List[dict]:
+    cached = _SONARR_SERIES_CACHE.get(url)
     request = urllib.request.Request(
         url,
         headers={
             "User-Agent": USER_AGENT,
-            "X-Api-Key": SONARR_API_KEY,
+            "X-Api-Key": api_key,
         },
     )
     timeout = REQUEST_TIMEOUT_SECONDS if tvdb_id else max(REQUEST_TIMEOUT_SECONDS, LIBRARY_TIMEOUT_SECONDS)
@@ -272,7 +324,7 @@ def fetch_sonarr_series(tvdb_id: str = "") -> List[dict]:
     if tvdb_id:
         # A server that ignores the filter returns the whole library.
         payload = [series for series in payload if str(series.get("tvdbId")) == tvdb_id]
-    _SONARR_SERIES_CACHE[cache_key] = (now, payload)
+    _SONARR_SERIES_CACHE[url] = (time.time(), payload)
     return payload
 
 
@@ -840,6 +892,7 @@ def run() -> None:
     port = int(os.environ.get("PORT", "8787"))
     server = ThreadingHTTPServer((host, port), Handler)
     print(f"Sonarr Proxy Manager listening on http://{host}:{port}")
+    preload_sonarr_library()
     server.serve_forever()
 
 

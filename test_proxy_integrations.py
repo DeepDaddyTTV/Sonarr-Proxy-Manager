@@ -231,7 +231,8 @@ class FeedHTTPTests(unittest.TestCase):
         cls.rule_loads = []
         cls.series = []
         cls.lookups = []
-        module.fetch_sonarr_series = lambda tvdb_id="": cls.lookups.append(tvdb_id) or cls.series
+        cls.fresh_series = []
+        module.fetch_sonarr_series = lambda tvdb_id="", fresh=False: cls.lookups.append(tvdb_id) or (cls.fresh_series if fresh and cls.fresh_series else cls.series)
         cls.rules = {"anime": {"defaults": {"query-expansion": {"enabled": False}}, "customRules": []},
                      "tv": {"defaults": {key: {"enabled": False} for key in ("query-expansion", "season-classification", "dual-audio", "year-hygiene")}, "customRules": []}}
 
@@ -328,6 +329,16 @@ class FeedHTTPTests(unittest.TestCase):
         self.assertEqual(self.lookups, ["101"])
         self.assertEqual(self.titles(body), ["[Judas] My Show S01 [Batch]"])
         self.assertEqual({call[1] for call in self.calls}, {"My Show", "Alternate Title"})
+
+    def test_newly_tagged_show_is_checked_against_a_fresh_library(self):
+        show = {"title": "My Show", "tvdbId": 101, "year": 2024, "tags": [], "alternateTitles": []}
+        self.series[:] = [show]
+        try:
+            with patch.dict(FEEDS[0], {"animeTagId": 2}), patch.object(type(self), "fresh_series", [{**show, "tags": [2]}]):
+                body = self.request("anime", "t=tvsearch&q=My+Show&season=1&cat=5070")[1]
+        finally:
+            self.series.clear()
+        self.assertEqual(self.titles(body), ["[Judas] My Show S01 [Batch]"])
 
     def test_failed_upstreams_are_not_reported_as_an_empty_search(self):
         type(self).failing = True
@@ -447,11 +458,39 @@ class UpstreamRequestTests(unittest.TestCase):
                 self.assertEqual(proxy.fetch_sonarr_series("101"), library[:1])
                 self.assertEqual(proxy.fetch_sonarr_series("101&other=bad"), [])
                 self.assertEqual(proxy.fetch_sonarr_series(), library)
-            self.assertEqual(requests, [("http://sonarr/api/v3/series?tvdbId=101", 10), ("http://sonarr/api/v3/series", 30)])
+            self.assertEqual(requests, [("http://sonarr/api/v3/series?tvdbId=101", 10), ("http://sonarr/api/v3/series", 90)])
             with patch.object(proxy, "CACHE_TTL_SECONDS", 0), patch("urllib.request.urlopen", side_effect=OSError):
                 self.assertEqual(proxy.fetch_sonarr_series("101"), library[:1])
                 with self.assertRaises(OSError):
                     proxy.fetch_sonarr_series("202")
+
+    def test_library_loads_once_and_an_expired_copy_is_served_while_it_refreshes(self):
+        import nyaa_season_proxy as proxy
+        url = "http://sonarr/api/v3/series"
+        old, new = [{"tvdbId": 1, "title": "Old"}], [{"tvdbId": 2, "title": "New"}]
+        release, requests = threading.Event(), []
+
+        def respond(request, timeout):
+            requests.append(request.full_url)
+            release.wait(5)
+            return io.BytesIO(json.dumps(new).encode())
+
+        with patch.multiple(proxy, SONARR_URL="http://sonarr", SONARR_API_KEY="test", LIBRARY_WAIT_SECONDS=0.05,
+                            CACHE_TTL_SECONDS=300, _SONARR_SERIES_CACHE={}, _LIBRARY_LOADS={}), \
+                patch("urllib.request.urlopen", side_effect=respond):
+            try:
+                proxy.preload_sonarr_library()
+                with self.assertRaises(TimeoutError):
+                    proxy.fetch_sonarr_series()
+                proxy._SONARR_SERIES_CACHE[url] = (0, old)
+                self.assertEqual(proxy.fetch_sonarr_series(), old)
+                self.assertEqual(proxy.fetch_sonarr_series(fresh=True), old)
+                load = proxy._LIBRARY_LOADS[(url, "test")]
+            finally:
+                release.set()
+            self.assertEqual(load.result(timeout=5), new)
+            self.assertEqual(proxy.fetch_sonarr_series(), new)
+        self.assertEqual(requests, [url])
 
     def test_search_cache_drops_expired_and_oldest_entries(self):
         import nyaa_season_proxy as proxy

@@ -520,6 +520,7 @@ def install_manager_routes() -> None:
             if path == "/manager/api/settings":
                 config = INTEGRATIONS.save_settings(payload, expected_revision=self.headers.get("If-Match"))
                 apply_connection_settings()
+                proxy.preload_sonarr_library()
             elif path == "/manager/api/feeds":
                 previous_ids = {feed["id"] for feed in INTEGRATIONS.effective()["feeds"]}
                 config = INTEGRATIONS.save_feeds(payload, expected_revision=self.headers.get("If-Match"))
