@@ -18,6 +18,9 @@ except ImportError:
     ToolError = ValueError
 
 
+FEED_FIELDS = ("id", "name", "mode", "sourceIds", "enabled", "tvCategories", "protocol", "skipAnimeSeasons", "dropOtherSeasons")
+
+
 class ManagerError(ToolError):
     pass
 
@@ -255,13 +258,19 @@ def create_server(client=None):
 
     @server.tool(annotations=write, structured_output=True)
     def put_feed(feed_id: str, name: str, mode: Literal["anime", "tv", "both"], source_ids: list[str],
-                 expected_revision: str, enabled: bool = True, tv_categories: list[int] | None = None) -> dict[str, Any]:
-        """Create/update one feed, preserving others. Get source ids and feedsRevision from get_overview. No Sonarr sync."""
+                 expected_revision: str, enabled: bool = True, tv_categories: list[int] | None = None,
+                 protocol: Literal["torrent", "usenet"] | None = None, skip_anime_seasons: bool | None = None,
+                 drop_other_seasons: bool | None = None) -> dict[str, Any]:
+        """Create/update one feed, preserving others. Get source ids and feedsRevision from get_overview. No Sonarr sync.
+
+        A usenet feed takes usenet sources only and always covers anime and TV, so mode is ignored. Its two
+        season options start on: skip anime season searches, and drop results from other seasons.
+        """
         client.require_writes()
         with client.lock:
             feeds, revision = client.request("GET", "feeds")
             client.check_revision(expected_revision, revision)
-            fields = ("id", "name", "mode", "sourceIds", "enabled", "tvCategories")
+            fields = FEED_FIELDS
             feeds = [{k: f[k] for k in fields if k in f} for f in feeds]
             previous = next((f for f in feeds if f["id"] == feed_id), None)
             feed = {"id": feed_id, "name": name, "mode": mode, "sourceIds": source_ids, "enabled": enabled}
@@ -269,6 +278,10 @@ def create_server(client=None):
                 feed["tvCategories"] = tv_categories
             elif previous is not None:
                 feed["tvCategories"] = previous["tvCategories"]
+            feed["protocol"] = protocol or (previous or {}).get("protocol", "torrent")
+            if feed["protocol"] == "usenet":
+                for key, value in (("skipAnimeSeasons", skip_anime_seasons), ("dropOtherSeasons", drop_other_seasons)):
+                    feed[key] = value if value is not None else (previous or {}).get(key, True)
             feeds = [feed if f["id"] == feed_id else f for f in feeds]
             if previous is None:
                 feeds.append(feed)
@@ -283,7 +296,7 @@ def create_server(client=None):
         with client.lock:
             feeds, revision = client.request("GET", "feeds")
             client.check_revision(expected_revision, revision)
-            fields = ("id", "name", "mode", "sourceIds", "enabled", "tvCategories")
+            fields = FEED_FIELDS
             remaining = [{k: f[k] for k in fields if k in f} for f in feeds if f["id"] != feed_id]
             if len(remaining) == len(feeds):
                 raise ManagerError("Feed not found.")

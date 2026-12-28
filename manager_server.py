@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 import nyaa_season_proxy as proxy
+import usenet_feeds
 from nyaa_proxy_runtime_patch import install
 from proxy_integrations import IntegrationStore, atomic_json, configuration_etag, check_revision, ConfigurationConflict
 
@@ -291,6 +292,7 @@ def apply_connection_settings() -> None:
     proxy.SONARR_API_KEY = connections["sonarr"]["apiKey"]
     proxy._SONARR_SERIES_CACHE.clear()
     proxy._CACHE.clear()
+    usenet_feeds.clear_cache()
 
 
 def read_request_json(handler: object, maximum: int = 1_000_000) -> object:

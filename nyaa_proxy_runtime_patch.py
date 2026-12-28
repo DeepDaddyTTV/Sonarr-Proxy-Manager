@@ -15,6 +15,8 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
+import usenet_feeds
+
 
 YEAR_TOKEN = re.compile(r"(?<!\d)[(\[]\s*(?:19|20)\d{2}\s*[)\]]")
 NOT_ALNUM = r"(?![A-Za-z0-9])"
@@ -431,6 +433,45 @@ def nyaa_narrow_terms(query: str, season: Optional[int], episode: Optional[int])
     ]
 
 
+def apply_custom_rules(
+    rules: Iterable[dict], title: str, output_title: str, indexer_id: str, *,
+    is_episode_search: bool, is_season_search: bool,
+) -> Tuple[bool, bool, str]:
+    """Return whether a release is excluded, whether it is preferred, and its new title."""
+    preferred = False
+    for rule in rules:
+        if not rule.get("enabled", True):
+            continue
+        if rule.get("indexer", "all") not in ("all", indexer_id):
+            continue
+        scope = rule.get("scope", "all")
+        if scope == "episodes" and not is_episode_search:
+            continue
+        if scope == "seasons" and not is_season_search:
+            continue
+        match = str(rule.get("match", ""))
+        if not match or match.casefold() not in title.casefold():
+            continue
+        action = rule.get("action")
+        if action == "exclude":
+            return True, preferred, output_title
+        if action == "prefer":
+            preferred = True
+        elif action == "rewrite":
+            output_title = re.sub(
+                re.escape(match),
+                lambda _match: str(rule.get("value", "")),
+                output_title,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        elif action == "annotate":
+            annotation = str(rule.get("value", "")).strip()
+            if annotation:
+                output_title = f"{output_title.rstrip()} [{annotation}]"
+    return False, preferred, output_title
+
+
 def install(module: object, rules_provider: Optional[Callable[[], dict]] = None, *,
             feeds_provider=None, feed_rules_provider=None, legacy_sources_provider=None,
             feed_key_provider=None) -> None:
@@ -657,40 +698,10 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
                         normalize=default_enabled("season-classification") and not absolute_search and not daily_date,
                         dual_audio=default_enabled("dual-audio"),
                     )
-                    excluded = False
-                    matched_preferences = False
-                    for rule in custom_rules:
-                        if not rule.get("enabled", True):
-                            continue
-                        indexer = rule.get("indexer", "all")
-                        if indexer not in ("all", release.indexer_id):
-                            continue
-                        scope = rule.get("scope", "all")
-                        if scope == "episodes" and not is_episode_search:
-                            continue
-                        if scope == "seasons" and not is_season_search:
-                            continue
-                        match = str(rule.get("match", ""))
-                        if not match or match.casefold() not in release.title.casefold():
-                            continue
-                        action = rule.get("action")
-                        if action == "exclude":
-                            excluded = True
-                            break
-                        if action == "prefer":
-                            matched_preferences = True
-                        elif action == "rewrite":
-                            normalized_title = re.sub(
-                                re.escape(match),
-                                lambda _match: str(rule.get("value", "")),
-                                normalized_title,
-                                count=1,
-                                flags=re.IGNORECASE,
-                            )
-                        elif action == "annotate":
-                            annotation = str(rule.get("value", "")).strip()
-                            if annotation:
-                                normalized_title = f"{normalized_title.rstrip()} [{annotation}]"
+                    excluded, matched_preferences, normalized_title = apply_custom_rules(
+                        custom_rules, release.title, normalized_title, release.indexer_id,
+                        is_episode_search=is_episode_search, is_season_search=is_season_search,
+                    )
                     if excluded:
                         continue
                     results.setdefault(
@@ -737,6 +748,8 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
                 allowed = set(str(value) for value in feed["tvCategories"] if feed["mode"] != "anime")
                 if feed["mode"] != "tv":
                     allowed.add("5070")
+                if feed.get("protocol") == "usenet":
+                    allowed = {child.get("id") for child in root.iter("subcat")}
                 for parent in root.findall("./categories/category"):
                     for child in list(parent):
                         if child.get("id") not in allowed:
@@ -746,6 +759,9 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
             return
         if feed and not feed["enabled"]:
             self.send_error(503, "Feed is disabled")
+            return
+        if feed and feed.get("protocol") == "usenet":
+            search_usenet(self, params, feed)
             return
         upstream = {key: list(value) for key, value in params.items() if key in {"t", "cat", "tvdbid", "imdbid", "offset", "limit", "q", "season", "ep"}}
         if feed:
@@ -802,6 +818,72 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
             found.append(series)
         return found
 
+    def search_usenet(self: object, params, feed) -> None:
+        """Pass a search through, except for the season options chosen for this feed."""
+        request = {key: original_first(params, key, "").strip() for key in ("t", "q", "season", "ep", "tvdbid", "imdbid", "cat")}
+        request["t"] = request["t"].lower() or "search"
+        if not re.fullmatch(r"(?:\d+(?:,\d+)*)?", request["cat"]):
+            self.send_error(400, "Invalid categories")
+            return
+        offset, limit = (int(value) if value.isdigit() else default for value, default in (
+            (original_first(params, "offset", ""), 0), (original_first(params, "limit", ""), 100)))
+        season_search = usenet_feeds.is_season_search(request)
+        series: List[dict] = []
+        if request["q"] or request["tvdbid"] or request["imdbid"]:
+            try:
+                series = find_series(request["tvdbid"], request["imdbid"].casefold(), request["q"])
+            except Exception as error:
+                # Without Sonarr's library the show counts as TV, so nothing is hidden.
+                print(f"sonarr lookup failed: {type(error).__name__}")
+        if season_search and feed.get("skipAnimeSeasons", True) and usenet_feeds.is_anime(series, feed.get("animeTagId")):
+            self.write_xml(usenet_feeds.feed_xml([], feed["name"], self.absolute_url(), offset=0, total=0))
+            return
+
+        sources = [source for source in indexers_provider() if source["id"] in feed["sourceIds"]]
+        found = usenet_feeds.search(
+            sources, request, (series[0].get("title") or "") if series else "",
+            user_agent=module.USER_AGENT, timeout=module.TORZNAB_TIMEOUT_SECONDS,
+            search_timeout=search_timeout, ttl=module.CACHE_TTL_SECONDS,
+        ) if sources else None
+        if found is None:
+            # An empty feed would tell Sonarr that the search worked.
+            self.send_error(503, "Upstream indexers are unavailable")
+            return
+
+        season = int(request["season"]) if season_search else None
+        other_names = season_names(series[0], season) if series and season_search else set()
+        custom_rules = load_rules().get("customRules", [])
+        preferred, others = [], []
+        for source_id, item in found:
+            title = item.findtext("title") or ""
+            if season_search and feed.get("dropOtherSeasons", True):
+                parsed = parse_release_title(title)
+                # A year read as a season comes from a dated release.
+                if (parsed.season is not None and parsed.season < 1900 and not parsed.covers_season(season)
+                        and not any(contains_title(title, name) for name in other_names)):
+                    continue
+            excluded, is_preferred, new_title = apply_custom_rules(
+                custom_rules, title, title, source_id,
+                is_episode_search=bool(request["ep"]), is_season_search=season_search,
+            )
+            if not excluded:
+                (preferred if is_preferred else others).append(usenet_feeds.with_title(item, new_title))
+        items = preferred + others
+        self.write_xml(usenet_feeds.feed_xml(
+            items[offset:offset + min(limit or 100, 100)], feed["name"], self.absolute_url(),
+            offset=offset, total=len(items)))
+
+    def season_names(series: dict, season: Optional[int]) -> set:
+        """Alternate titles that Sonarr links to one season."""
+        names = set()
+        for alternate in series.get("alternateTitles") or []:
+            numbers = (alternate.get("sceneSeasonNumber"), alternate.get("seasonNumber"))
+            number = next((value for value in numbers if value not in (None, -1)), None)
+            if number is not None and number == season:
+                names.add(title_key(alternate.get("title")))
+        names.discard(title_key(series.get("title")))
+        return names
+
     def perform_search(self: object, params, season, episode, feed) -> None:
         tvdb_id = original_first(params, "tvdbid", "").strip()
         imdb_id = original_first(params, "imdbid", "").strip().casefold()
@@ -839,13 +921,7 @@ def install(module: object, rules_provider: Optional[Callable[[], dict]] = None,
         if candidates:
             series = candidates[0]
             series_year = int(series.get("year") or 0) or None
-            requested_season = original_parse_season(season)
-            for alternate in series.get("alternateTitles") or []:
-                numbers = (alternate.get("sceneSeasonNumber"), alternate.get("seasonNumber"))
-                number = next((value for value in numbers if value not in (None, -1)), None)
-                if number is not None and number == requested_season:
-                    season_titles.add(title_key(alternate.get("title")))
-            season_titles.discard(title_key(series.get("title")))
+            season_titles = season_names(series, original_parse_season(season))
             # Search with the library's spelling, because Sonarr removes punctuation.
             spelling = next((title for title in series_titles(series) if query and title_key(title) == title_key(query)), None)
             if spelling:

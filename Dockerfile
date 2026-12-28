@@ -7,7 +7,7 @@ LABEL org.opencontainers.image.source="https://github.com/DeepDaddyTTV/Sonarr-Pr
 WORKDIR /app
 COPY requirements-mcp.txt ./
 RUN pip install --no-cache-dir -r requirements-mcp.txt
-COPY nyaa_season_proxy.py nyaa_proxy_runtime_patch.py manager_server.py proxy_integrations.py ./
+COPY nyaa_season_proxy.py nyaa_proxy_runtime_patch.py manager_server.py proxy_integrations.py usenet_feeds.py ./
 COPY mcp_server.py ./
 COPY index.html login.html styles.css app.js auth.js site-icon.js ./
 COPY assets/icons ./assets/icons

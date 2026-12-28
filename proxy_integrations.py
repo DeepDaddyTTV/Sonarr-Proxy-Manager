@@ -24,6 +24,7 @@ CONNECTION_ENV = {
     "proxy": {"url": "PROXY_PUBLIC_URL", "apiKey": "PROXY_API_KEY"},
 }
 ROUTING_ENV = {"animeTag": "SONARR_ANIME_TAG", "tvTag": "SONARR_TV_TAG"}
+FEED_PROTOCOLS = {"torrent": "Torznab", "usenet": "Newznab"}
 ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 
 
@@ -252,7 +253,7 @@ class IntegrationStore:
         found = []
         proxy_url = config["connections"]["proxy"]["url"]
         for item in indexers:
-            if not isinstance(item, dict) or item.get("protocol") not in {"torrent", 1} or not item.get("enable", True) or not item.get("supportsSearch", True):
+            if not isinstance(item, dict) or item.get("protocol") not in {"torrent", 1, "usenet"} or not item.get("enable", True) or not item.get("supportsSearch", True):
                 continue
             base = str(field_value(item, "baseUrl", "") or "").rstrip("/")
             path = str(field_value(item, "apiPath", "") or "")
@@ -270,6 +271,7 @@ class IntegrationStore:
                 "prowlarrId": indexer_id, "categories": category_ids(caps.get("categories", [])),
                 "searchParams": caps.get("searchParams", ["q"]),
                 "tvSearchParams": caps.get("tvSearchParams", ["q", "season", "ep"]),
+                **({"protocol": "usenet"} if item["protocol"] == "usenet" else {}),
             })
         with self.lock:
             if self.effective()["connections"]["prowlarr"] != connection:
@@ -289,16 +291,17 @@ class IntegrationStore:
             for entry in config["discovered"]:
                 if entry["id"] in {source["id"] for source in sources}:
                     continue
-                sources.append({**entry, "type": "torznab", "url": f"{connection['url']}/{entry['prowlarrId']}/api", "api_key": connection["apiKey"]})
+                sources.append({**entry, "type": "newznab" if entry.get("protocol") == "usenet" else "torznab", "url": f"{connection['url']}/{entry['prowlarrId']}/api", "api_key": connection["apiKey"]})
         return sources
 
     def public_sources(self) -> list[dict]:
-        return [{"id": source["id"], "name": source["name"], "categories": source.get("categories", []), "origin": "Prowlarr" if "prowlarrId" in source else "Compose / built-in"} for source in self.sources()]
+        return [{"id": source["id"], "name": source["name"], "categories": source.get("categories", []), "protocol": source.get("protocol", "torrent"), "origin": "Prowlarr" if "prowlarrId" in source else "Compose / built-in"} for source in self.sources()]
 
     def normalize_feeds(self, feeds: object, *, check_sources: bool = True) -> list[dict]:
         if not isinstance(feeds, list) or len(feeds) > 30:
             raise ValueError("feeds must be an array of at most 30 feeds")
-        known = {source["id"] for source in self.sources()} if check_sources else None
+        known = {source["id"]: source.get("protocol", "torrent") for source in self.sources()} if check_sources else None
+        saved = {value["id"]: value for value in self.effective()["feeds"]} if check_sources else {}
         normalized = []
         seen = set()
         for feed in feeds:
@@ -306,7 +309,9 @@ class IntegrationStore:
                 raise ValueError("Each feed must be an object")
             feed_id = feed.get("id", "")
             name = feed.get("name", "")
-            mode = feed.get("mode", "anime")
+            protocol = feed.get("protocol", "torrent")
+            usenet = protocol == "usenet"
+            mode = "both" if usenet else feed.get("mode", "anime")
             source_ids = feed.get("sourceIds", [])
             enabled = feed.get("enabled", True)
             if not isinstance(feed_id, str) or not ID_PATTERN.fullmatch(feed_id) or feed_id in seen:
@@ -315,17 +320,28 @@ class IntegrationStore:
                 raise ValueError("Feed names must contain 1 to 64 characters")
             if mode not in {"anime", "tv", "both"} or not isinstance(enabled, bool):
                 raise ValueError("Feed mode must be anime, tv, or both, with a boolean enabled setting")
+            if protocol not in FEED_PROTOCOLS:
+                raise ValueError("Feed protocol must be torrent or usenet")
+            if feed_id in saved and saved[feed_id].get("protocol", "torrent") != protocol:
+                raise ValueError("A feed cannot switch between torrents and usenet; add a new feed instead")
             if not isinstance(source_ids, list) or not 1 <= len(source_ids) <= 20 or any(not isinstance(value, str) or not ID_PATTERN.fullmatch(value) for value in source_ids):
                 raise ValueError("Select 1 to 20 upstream indexers for each feed")
+            if known is not None and any(known.get(value, protocol) != protocol for value in source_ids):
+                raise ValueError("A feed can use torrent indexers or usenet indexers, not both")
             if known is not None and any(value not in known for value in source_ids):
                 # An existing unavailable source remains visible, but cannot be added to a new feed.
-                previous = next((value for value in self.effective()["feeds"] if value["id"] == feed_id), {})
+                previous = saved.get(feed_id, {})
                 if any(value not in known and value not in previous.get("sourceIds", []) for value in source_ids):
                     raise ValueError("Discover Prowlarr indexers before selecting them")
             categories = feed.get("tvCategories", TV_CATEGORIES)
             if not isinstance(categories, list) or not categories or any(isinstance(value, bool) or not isinstance(value, int) or value not in TV_CATEGORIES for value in categories):
                 raise ValueError("TV categories must be specific TV subcategories, not parent 5000 or Anime 5070")
             normalized.append({"id": feed_id, "name": name.strip(), "mode": mode, "sourceIds": list(dict.fromkeys(source_ids)), "enabled": enabled, "tvCategories": sorted(set(categories))})
+            if usenet:
+                options = {key: feed.get(key, True) for key in ("skipAnimeSeasons", "dropOtherSeasons")}
+                if any(not isinstance(value, bool) for value in options.values()):
+                    raise ValueError("Usenet season options must be true or false")
+                normalized[-1].update(protocol=protocol, **options)
             seen.add(feed_id)
         return normalized
 
@@ -395,9 +411,8 @@ class IntegrationStore:
             schemas = call("/api/v3/indexer/schema")
             if not isinstance(existing, list) or not isinstance(schemas, list):
                 raise ValueError("Sonarr did not return an indexer list and schema")
-            template = next((value for value in schemas if value.get("implementation") == "Torznab"), None)
-            if template is None:
-                raise ValueError("Sonarr has no Torznab indexer schema")
+            templates = {name: next((value for value in schemas if value.get("implementation") == name), None)
+                         for name in FEED_PROTOCOLS.values()}
             outcome = []
             notes = []
             namespace = sonarr["url"]
@@ -405,19 +420,24 @@ class IntegrationStore:
                 owned = copy.deepcopy(self.data.get("sonarrMappings", {}).get(namespace, {}))
             for feed in config["feeds"]:
                 path = f"/feeds/{feed['id']}/api"
+                usenet = feed.get("protocol") == "usenet"
+                implementation = FEED_PROTOCOLS[feed.get("protocol", "torrent")]
+                template = templates[implementation]
+                if template is None:
+                    raise ValueError(f"Sonarr has no {implementation} indexer schema")
                 mapping = owned.get(feed["id"], {})
                 previous = next((value for value in existing if value.get("id") == mapping.get("id")), None)
                 if previous is not None:
                     if (field_value(previous, "baseUrl") != mapping.get("baseUrl")
-                            or field_value(previous, "apiPath") != path or previous.get("implementation") != "Torznab"):
+                            or field_value(previous, "apiPath") != path or previous.get("implementation") != implementation):
                         raise ValueError(f"Ownership of {feed['name']} changed in Sonarr; refusing to overwrite it")
                 else:
-                    conflicts = [value for value in existing if value.get("implementation") == "Torznab"
+                    conflicts = [value for value in existing if value.get("implementation") == implementation
                                  and field_value(value, "baseUrl") == proxy["url"] and field_value(value, "apiPath") == path
                                  and field_value(value, "apiKey") not in (proxy["apiKey"], MASKED_KEY)]
                     if conflicts:
                         raise ValueError(f"An unowned Sonarr entry already uses feed {feed['id']}; refusing to duplicate or overwrite it")
-                    candidates = [value for value in existing if value.get("implementation") == "Torznab"
+                    candidates = [value for value in existing if value.get("implementation") == implementation
                                   and field_value(value, "baseUrl") == proxy["url"] and field_value(value, "apiPath") == path
                                   and field_value(value, "apiKey") in (proxy["apiKey"], MASKED_KEY)]
                     if len(candidates) > 1:
@@ -430,10 +450,16 @@ class IntegrationStore:
                 entry = copy.deepcopy(previous if previous is not None else template)
                 entry.update(name=feed["name"], enableRss=False, enableAutomaticSearch=feed["enabled"], enableInteractiveSearch=feed["enabled"])
                 entry["tags"] = [routing_tags[key] for key in ("animeTagId", "tvTagId") if key in routing_tags and (feed["mode"] == "both" or key == ("animeTagId" if feed["mode"] == "anime" else "tvTagId"))]
+                if usenet:
+                    # Every show uses this feed. It decides per search which ones to skip.
+                    entry["tags"] = []
                 values = {"baseUrl": proxy["url"], "apiPath": path, "apiKey": proxy["apiKey"],
                           "categories": (feed["tvCategories"] if feed["mode"] in {"tv", "both"} else []) + ([5070] if routing_tags.get("animeTagId") and feed["mode"] != "tv" else []),
                           "animeCategories": [5070] if feed["mode"] in {"anime", "both"} else [],
                           "animeStandardFormatSearch": True, "additionalParameters": ""}
+                if usenet:
+                    # Parent TV also covers releases without a more specific category.
+                    values["categories"] = [5000, 5070]
                 for field in entry.get("fields", []):
                     if field.get("name") in values:
                         field["value"] = values[field["name"]]
@@ -458,7 +484,7 @@ class IntegrationStore:
                 entry = next((value for value in existing if value.get("id") == owned[feed_id].get("id")), None)
                 if entry is not None:
                     if (field_value(entry, "baseUrl") != owned[feed_id].get("baseUrl")
-                            or field_value(entry, "apiPath") != f"/feeds/{feed_id}/api" or entry.get("implementation") != "Torznab"):
+                            or field_value(entry, "apiPath") != f"/feeds/{feed_id}/api" or entry.get("implementation") not in FEED_PROTOCOLS.values()):
                         notes.append(f"The Sonarr entry for removed feed {feed_id} was changed there, so it was left alone.")
                     else:
                         entry = {**entry, "enableRss": False, "enableAutomaticSearch": False, "enableInteractiveSearch": False}

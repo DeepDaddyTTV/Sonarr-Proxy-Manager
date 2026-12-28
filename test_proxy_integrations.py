@@ -77,10 +77,10 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(self.store.effective()["connections"]["prowlarr"]["apiKey"], "env-secret")
         self.assertNotIn("env-secret", self.store.path.read_text())
 
-    def test_discovery_excludes_proxy_loops_disabled_and_usenet(self):
+    def test_discovery_excludes_proxy_loops_and_disabled_indexers(self):
         self.connect()
         sources = self.discover()
-        self.assertEqual([source["id"] for source in sources], ["nyaa", "prowlarr-1", "prowlarr-2"])
+        self.assertEqual([source["id"] for source in sources], ["nyaa", "prowlarr-1", "prowlarr-2", "prowlarr-5"])
         self.assertEqual(sources[1]["categories"], [5000, 5070])
         self.assertNotIn("must-not-store", self.store.path.read_text())
         self.assertNotIn("private-", json.dumps(sources))

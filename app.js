@@ -339,7 +339,8 @@ function matchesFilters(rule) {
 
 function render() {
   syncSiteSelects();
-  const defaults = ruleCatalog.map((rule, index) => ({ ...rule, ...config.defaults[rule.id], number: String(index + 1).padStart(2, "0") }));
+  const usenet = feeds.find(feed => feed.id === byId("ruleProfile").value)?.protocol === "usenet";
+  const defaults = (usenet ? [] : ruleCatalog).map((rule, index) => ({ ...rule, ...config.defaults[rule.id], number: String(index + 1).padStart(2, "0") }));
   const visibleDefaults = currentView === "custom" ? [] : defaults.filter(matchesFilters);
   const visibleCustom = currentView === "default" ? [] : config.customRules.filter(matchesFilters);
   const emptyCustom = currentView !== "default" && config.customRules.length === 0 && !els.ruleSearch.value.trim() && els.stateFilter.value === "all";
@@ -352,6 +353,9 @@ function render() {
   els.customSection.hidden = visibleCustom.length === 0 && !emptyCustom;
   els.emptyState.hidden = !emptyCustom;
   els.noResults.hidden = visibleCount > 0 || emptyCustom;
+  byId("profileNote").textContent = usenet
+    ? "Usenet feeds use custom rules only. Their season options are in Edit feed."
+    : "Each proxy feed has its own built-in and custom rules.";
   byId("defaultCount").textContent = visibleDefaults.length;
   byId("customGroupCount").textContent = visibleCustom.length;
   byId("navAllCount").textContent = allRules.length;
@@ -557,6 +561,13 @@ function showPage(page) {
   render();
 }
 
+function usenetSummary(feed) {
+  return [
+    feed.skipAnimeSeasons ? "Anime season searches skipped" : "Anime season searches included",
+    feed.dropOtherSeasons ? "results from other seasons removed" : "results from other seasons kept",
+  ].join("; ");
+}
+
 function renderIntegrations() {
   if (settings) {
     for (const service of ["prowlarr", "sonarr", "proxy"]) {
@@ -581,9 +592,10 @@ function renderIntegrations() {
   byId("navFeedCount").textContent = feeds.length;
   byId("feedEmpty").hidden = feeds.length > 0;
   byId("feedList").innerHTML = feeds.map(feed => `<article class="feed-card" data-feed-id="${escapeHtml(feed.id)}">
-    <div class="feed-card-heading"><h2>${escapeHtml(feed.name)}</h2><span class="behavior-tag">${({ anime: "Anime only", tv: "TV only", both: "Anime + TV" })[feed.mode]}</span></div>
+    <div class="feed-card-heading"><h2>${escapeHtml(feed.name)}</h2><span class="behavior-tag">${feed.protocol === "usenet" ? "Usenet" : ({ anime: "Anime only", tv: "TV only", both: "Anime + TV" })[feed.mode]}</span></div>
     <p>${feed.sourceIds.map(id => escapeHtml(indexerName(id))).join(" / ")}</p>
     <p>${feed.enabled ? "Interactive and automatic searches enabled" : "Disabled; sync to disable in Sonarr"}</p>
+    ${feed.protocol === "usenet" ? `<p>${usenetSummary(feed)}</p>` : ""}
     <code>${escapeHtml(feed.url || "Set proxy base URL in Settings")}${escapeHtml(feed.apiPath)}</code>
     ${feed.unavailableSources?.length ? `<p class="source-warning">Unavailable sources: ${feed.unavailableSources.map(escapeHtml).join(", ")}. Rediscover Prowlarr.</p>` : ""}
     <div class="panel-actions"><button class="button button-secondary" type="button" data-feed-action="rules">Edit rules</button><button class="button button-secondary" type="button" data-feed-action="edit" ${settings?.feedsManaged ? "disabled" : ""}>Edit feed</button><button class="icon-button" type="button" data-feed-action="remove" aria-label="Remove ${escapeHtml(feed.name)}" title="Remove feed" ${settings?.feedsManaged ? "disabled" : ""}>${icon("delete")}</button></div>
@@ -656,7 +668,7 @@ byId("discoverIndexers").addEventListener("click", event => runIntegration(event
   setIndexerOptions();
   feeds = await managerRequest("feeds");
   renderIntegrations();
-  integrationMessage(`Discovered ${sources.filter(source => source.origin === "Prowlarr").length} upstream torrent indexers. Proxy feeds were excluded.`);
+  integrationMessage(`Discovered ${sources.filter(source => source.origin === "Prowlarr").length} upstream indexers. Proxy feeds were excluded.`);
 }));
 byId("syncSonarr").addEventListener("click", event => runIntegration(event.currentTarget, async () => {
   const result = await managerRequest("sync-sonarr", "POST", {});
@@ -674,13 +686,25 @@ function openFeedEditor(id = null) {
   byId("feedName").value = feed?.name || "";
   byId("feedMode").value = feed?.mode || "anime";
   byId("feedEnabled").checked = feed?.enabled !== false;
-  const options = [...sources];
-  for (const missing of feed?.unavailableSources || []) options.push({ id: missing, name: `Unavailable (${missing})`, origin: "Rediscover Prowlarr" });
-  byId("feedSources").innerHTML = options.map(source => `<label><input type="checkbox" name="source" value="${escapeHtml(source.id)}" ${feed?.sourceIds.includes(source.id) ? "checked" : ""} /><span>${escapeHtml(source.name)}<small>${escapeHtml(source.origin)}</small></span></label>`).join("");
+  byId("feedProtocol").value = feed?.protocol || "torrent";
+  byId("feedProtocol").disabled = Boolean(feed);
+  byId("skipAnimeSeasons").checked = feed?.skipAnimeSeasons !== false;
+  byId("dropOtherSeasons").checked = feed?.dropOtherSeasons !== false;
+  renderFeedType(feed);
   byId("feedError").hidden = true;
   syncSiteSelects();
   byId("feedDialog").showModal();
   byId("feedName").focus();
+}
+function renderFeedType(feed = feeds.find(value => value.id === editingFeedId)) {
+  const usenet = byId("feedProtocol").value === "usenet";
+  byId("feedModeField").hidden = usenet;
+  byId("usenetOptions").hidden = !usenet;
+  byId("feedName").placeholder = usenet ? "Sonarr Proxy Usenet" : "Sonarr Proxy Nyaa";
+  byId("feedId").placeholder = usenet ? "usenet" : "nyaa-anime";
+  const options = sources.filter(source => (source.protocol || "torrent") === byId("feedProtocol").value);
+  for (const missing of feed?.unavailableSources || []) options.push({ id: missing, name: `Unavailable (${missing})`, origin: "Rediscover Prowlarr" });
+  byId("feedSources").innerHTML = options.map(source => `<label><input type="checkbox" name="source" value="${escapeHtml(source.id)}" ${feed?.sourceIds.includes(source.id) ? "checked" : ""} /><span>${escapeHtml(source.name)}<small>${escapeHtml(source.origin)}</small></span></label>`).join("") || `<p class="field-hint">No indexers of this type yet. Discover Prowlarr indexers first.</p>`;
 }
 function openFeedRemoval(id) {
   const feed = feeds.find(value => value.id === id);
@@ -703,6 +727,7 @@ byId("removeFeedForm").addEventListener("submit", event => {
     if (profileRemoved) await hydrateRules();
   });
 });
+byId("feedProtocol").addEventListener("change", () => renderFeedType());
 byId("addFeed").addEventListener("click", () => openFeedEditor());
 byId("feedList").addEventListener("click", event => {
   const button = event.target.closest("[data-feed-action]");
@@ -728,7 +753,10 @@ byId("feedForm").addEventListener("submit", event => {
     const sourceIds = [...byId("feedSources").querySelectorAll("input:checked")].map(input => input.value);
     if (!sourceIds.length) throw new Error("Select at least one upstream indexer.");
     const previous = feeds.find(feed => feed.id === editingFeedId);
-    const feed = { ...previous, id: byId("feedId").value, name: byId("feedName").value.trim(), mode: byId("feedMode").value, enabled: byId("feedEnabled").checked, sourceIds };
+    const feed = { ...previous, id: byId("feedId").value, name: byId("feedName").value.trim(), mode: byId("feedProtocol").value === "usenet" ? "both" : byId("feedMode").value, enabled: byId("feedEnabled").checked, sourceIds };
+    if (byId("feedProtocol").value === "usenet") {
+      Object.assign(feed, { protocol: "usenet", skipAnimeSeasons: byId("skipAnimeSeasons").checked, dropOtherSeasons: byId("dropOtherSeasons").checked });
+    }
     if (!editingFeedId && feeds.some(value => value.id === feed.id)) throw new Error("Choose a unique feed ID.");
     const candidate = editingFeedId ? feeds.map(value => value.id === editingFeedId ? feed : value) : [...feeds, feed];
     feeds = await managerRequest("feeds", "PUT", candidate);
