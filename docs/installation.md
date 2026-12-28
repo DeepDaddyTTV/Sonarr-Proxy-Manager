@@ -85,11 +85,12 @@ The **Proxy base URL** is the address Sonarr uses to contact the proxy. Its vari
 
 | Tag | Use |
 | --- | --- |
-| `latest` | Normal rolling main-branch installation |
-| `dev` | Rolling testing installation |
+| `latest` | Normal installation, updated from the `stable` branch |
+| `stable` | Same image as `latest` |
+| `dev` | Testing installation with the newest changes, updated from the `dev` branch |
 | `build-42` | Pin workflow build number 42, if that successful build exists |
 
-`latest` and `dev` currently move together after successful main builds, not separate stable/beta release tracks. Find a successful run number in the [publish workflow](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/actions/workflows/publish-dev.yml), not a commit SHA. Set `IMAGE_TAG=build-<number>` to pin it. Keep your testing Compose on `dev`.
+Changes reach `dev` first and `latest` once they are ready for normal use. Find a successful run number in the [publish workflow](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/actions/workflows/publish-dev.yml), not a commit SHA. Set `IMAGE_TAG=build-<number>` to pin it. Keep your testing Compose on `dev`.
 
 Run these commands from the proxy folder on any OS:
 

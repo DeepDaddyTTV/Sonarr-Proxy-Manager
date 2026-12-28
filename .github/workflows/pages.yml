@@ -2,7 +2,7 @@ name: Publish project guide
 
 on:
   push:
-    branches: [main]
+    branches: [stable]
     paths:
       - "README.md"
       - "LICENSE"

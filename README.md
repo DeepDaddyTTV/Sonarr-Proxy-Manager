@@ -44,7 +44,7 @@ Radarr can coexist with this setup, but the proxy integrates with **Sonarr**, no
 
 ## Quick Start
 
-Each successful main-branch build publishes three image tags: `dev` and `latest` both point to the newest build, while `build-<number>` pins one build. Use `latest` for normal installs, keep a personal testing stack on `dev`, or replace `<number>` with a GitHub Actions build number to pin an exact build without looking up a commit SHA.
+Use the `latest` image tag for normal installs; `stable` is the same image. The `dev` tag has the newest changes before they reach `stable`, so use it only for testing. To stay on one exact build, use `build-<number>` with a GitHub Actions build number.
 
 Create a Docker network shared with Sonarr if you do not already have one:
 
@@ -510,13 +510,14 @@ python -m unittest discover -q
 docker build -t sonarr-proxy-manager:dev .
 ```
 
-Use Python 3.10 or newer for MCP development. Every successful push to `main` runs tests, checks the manager scripts, smoke-tests the container, and publishes these GitHub Container Registry tags:
+Use Python 3.10 or newer for MCP development. Work happens on the `dev` branch and moves to `stable` when it is ready for normal installs. A push to either branch runs tests, checks the manager scripts, smoke-tests the container, and then publishes these GitHub Container Registry tags:
 
-- `ghcr.io/deepdaddyttv/sonarr-proxy-manager:latest`
-- `ghcr.io/deepdaddyttv/sonarr-proxy-manager:dev`
-- `ghcr.io/deepdaddyttv/sonarr-proxy-manager:build-<number>`
+| Branch | Tags |
+| --- | --- |
+| `dev` | `ghcr.io/deepdaddyttv/sonarr-proxy-manager:dev` and `:build-<number>` |
+| `stable` | `ghcr.io/deepdaddyttv/sonarr-proxy-manager:latest`, `:stable`, and `:build-<number>` |
 
-`latest` and `dev` are rolling tags for the newest main-branch build. Your personal development stack can remain on `dev`; use `latest` for normal installs. To pin a particular build, open the [container publishing workflow](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/actions/workflows/publish-dev.yml), find the run number shown for a successful build, and use that number in the tag. For example, build number `42` is `ghcr.io/deepdaddyttv/sonarr-proxy-manager:build-42`. The number is the GitHub Actions workflow run number, not a commit hash.
+`dev`, `latest`, and `stable` move with each successful build of their branch. Build numbers are shared by both branches, so each number belongs to one build. The project guide is published from `stable`. To pin a particular build, open the [container publishing workflow](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/actions/workflows/publish-dev.yml), find the run number shown for a successful build, and use that number in the tag. For example, build number `42` is `ghcr.io/deepdaddyttv/sonarr-proxy-manager:build-42`. The number is the GitHub Actions workflow run number, not a commit hash.
 
 For example, to pin build number `42`, set the Compose image to:
 

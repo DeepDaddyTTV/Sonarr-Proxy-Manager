@@ -2,7 +2,7 @@ name: Publish container images
 
 on:
   push:
-    branches: [main]
+    branches: [dev, stable]
   workflow_dispatch:
 
 permissions:
@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/stable'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -49,11 +50,25 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Choose image tags for this branch
+        id: tags
+        env:
+          IMAGE: ghcr.io/deepdaddyttv/sonarr-proxy-manager
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/dev) names="dev" ;;
+            refs/heads/stable) names="latest stable" ;;
+            *) echo "No image tags are defined for $GITHUB_REF" >&2; exit 1 ;;
+          esac
+          {
+            echo "list<<EOF"
+            for name in $names "build-$GITHUB_RUN_NUMBER"; do
+              echo "$IMAGE:$name"
+            done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v7
         with:
           context: .
           push: true
-          tags: |
-            ghcr.io/deepdaddyttv/sonarr-proxy-manager:dev
-            ghcr.io/deepdaddyttv/sonarr-proxy-manager:latest
-            ghcr.io/deepdaddyttv/sonarr-proxy-manager:build-${{ github.run_number }}
+          tags: ${{ steps.tags.outputs.list }}
