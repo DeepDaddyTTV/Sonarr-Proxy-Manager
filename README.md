@@ -7,10 +7,10 @@
 
 **Separate anime and TV search feeds for Sonarr, each with its own rules**
 
-[![Wiki](https://img.shields.io/badge/wiki-project%20guide-f0b574?labelColor=1e2020)](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/)
-[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-f0b574?labelColor=1e2020)](LICENSE)
+[![Wiki](https://img.shields.io/badge/wiki-project%20guide-f0b574?style=flat&labelColor=1e2020)](https://deepdaddyttv.github.io/Sonarr-Proxy-Manager/)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-f0b574?style=flat&labelColor=1e2020)](LICENSE)
 [![Build](https://img.shields.io/github/actions/workflow/status/DeepDaddyTTV/Sonarr-Proxy-Manager/publish-dev.yml?branch=stable&label=build&labelColor=1e2020)](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/actions/workflows/publish-dev.yml)
-[![Image](https://img.shields.io/badge/image-GHCR-f0b574?labelColor=1e2020)](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/pkgs/container/sonarr-proxy-manager)
+[![Image](https://img.shields.io/badge/image-GHCR-f0b574?style=flat&labelColor=1e2020)](https://github.com/DeepDaddyTTV/Sonarr-Proxy-Manager/pkgs/container/sonarr-proxy-manager)
 [![Buy Me a Coffee](https://img.shields.io/badge/support-Buy%20Me%20a%20Coffee-f0b574?labelColor=1e2020&logo=buymeacoffee&logoColor=f0b574)](https://buymeacoffee.com/deepdaddyttv)
 
 </div>
