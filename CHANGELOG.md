@@ -34,6 +34,14 @@
 - Sign-in pauses for an address after 10 failed attempts within five minutes.
 - Log messages appear right away in the container log.
 
+### Changed: look and readability
+
+- The smallest text in the manager and the project guide is now 12px, up from 8 to 11px, and descriptions are larger.
+- Hints and labels have more contrast in both themes. Fields, dropdowns, switches, and secondary buttons have a clearer outline.
+- The button that removes a feed is red, so it no longer looks like a save button.
+- Built-in rules use the lock icon in the navigation. The cog is only for Settings.
+- The project guide uses the same type sizes as the manager and sentence case headings.
+
 ### Added
 
 - Feeds can be removed in the manager and through MCP (`delete_feed`). The next sync disables their Sonarr entries without deleting them.

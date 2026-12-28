@@ -28,7 +28,7 @@
         <p class="sidebar-label">Library</p>
         <nav class="library-nav" aria-label="Rule collections">
           <button class="nav-item is-selected" type="button" data-view="all" aria-pressed="true"><span class="ui-icon icon-filter" aria-hidden="true"></span><span>All rules</span><span class="nav-count" id="navAllCount">8</span></button>
-          <button class="nav-item" type="button" data-view="default" aria-pressed="false"><span class="ui-icon icon-settings" aria-hidden="true"></span><span>Built-in</span><span class="nav-count" id="navDefaultCount">8</span></button>
+          <button class="nav-item" type="button" data-view="default" aria-pressed="false"><span class="ui-icon icon-lock" aria-hidden="true"></span><span>Built-in</span><span class="nav-count" id="navDefaultCount">8</span></button>
           <button class="nav-item" type="button" data-view="custom" aria-pressed="false"><span class="ui-icon icon-edit" aria-hidden="true"></span><span>Custom</span><span class="nav-count" id="navCustomCount">0</span></button>
           <button class="nav-item" type="button" data-page="feeds" aria-pressed="false"><span class="ui-icon icon-home" aria-hidden="true"></span><span>Proxy feeds</span><span class="nav-count" id="navFeedCount">0</span></button>
           <button class="nav-item" type="button" data-page="settings" aria-pressed="false"><span class="ui-icon icon-settings" aria-hidden="true"></span><span>Settings</span></button>
@@ -122,7 +122,7 @@
       <form class="editor-form" id="removeFeedForm">
         <div class="editor-heading"><div><p class="overline">Virtual Torznab indexer</p><h2 id="removeFeedTitle">Remove feed</h2></div></div>
         <p class="editor-intro">Remove <strong id="removeFeedName"></strong> and its rule profile? Searches to its URL stop working right away. Its Sonarr entry is disabled, not deleted, at the next sync.</p>
-        <p class="editor-error" id="removeFeedError" role="alert" hidden></p><div class="editor-footer"><button class="button button-secondary" id="cancelRemoveFeed" type="button">Cancel</button><button class="button button-primary" id="confirmRemoveFeed" type="submit">Remove feed</button></div>
+        <p class="editor-error" id="removeFeedError" role="alert" hidden></p><div class="editor-footer"><button class="button button-secondary" id="cancelRemoveFeed" type="button">Cancel</button><button class="button button-danger" id="confirmRemoveFeed" type="submit">Remove feed</button></div>
       </form>
     </dialog>
   </body>
